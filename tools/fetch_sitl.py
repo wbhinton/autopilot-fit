@@ -56,11 +56,16 @@ def download(url: str) -> bytes:
     return data
 
 
+def is_pinned(artifact: Artifact, directory: Path) -> bool:
+    path = directory / artifact.name
+    return path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == artifact.sha256
+
+
 def install(artifact: Artifact, directory: Path, fetch: Callable[[str], bytes] = download) -> bool:
     """Put the artifact in ``directory``. Returns False if the pinned file was already there."""
     path = directory / artifact.name
     mode = 0o755 if artifact.executable else 0o644
-    if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == artifact.sha256:
+    if is_pinned(artifact, directory):
         path.chmod(mode)
         return False
     data = fetch(artifact.url)

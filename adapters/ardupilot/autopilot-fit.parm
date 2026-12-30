@@ -1,0 +1,3 @@
+# Loaded after the stock plane.parm, so these values win.
+# D-013: the loiter needs 38 deg; the stock 65 deg would make TC-202's bank limit 75 deg.
+ROLL_LIMIT_DEG 45

@@ -1,0 +1,124 @@
+"""The adapter flying the real simulator, at two speeds side by side.
+
+Checks the rig, not the autopilot: TC-202's limits belong to the grader.
+"""
+
+import itertools
+import math
+import signal
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import NamedTuple
+
+import pytest
+
+from adapters.ardupilot.autopilot import ArduPlane
+from adapters.ardupilot.faults import METRES_PER_DEG
+from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
+from core.autopilot import GpsJump, LinkSilentError, Mode, Position, Recording, RigError, Truth
+
+pytestmark = pytest.mark.sitl
+JUMP = GpsJump(east_m=50)
+SPEEDUPS = (4, 8)
+
+
+class Flight(NamedTuple):
+    recording: Recording
+    start_s: float  # when we asked for the fault, live
+    stop_s: float
+
+
+def fly(run_dir: Path, speedup: int) -> Flight:
+    with ArduPlane(run_dir, instance=20 + speedup, speedup=speedup) as plane:
+        plane.takeoff(100)
+        plane.set_mode(Mode.LOITER)
+        start = plane.state().t_s + 60
+        plane.wait_until(start)
+        plane.start_fault(JUMP)
+        plane.wait_until(start + 5)
+        plane.stop_fault(JUMP)
+        plane.wait_until(start + 20)
+        plane.set_mode(Mode.CRUISE)
+        plane.wait_until(start + 25)
+        return Flight(plane.finish(), start, start + 5)
+
+
+@pytest.fixture(scope="module")
+def flights(tmp_path_factory: pytest.TempPathFactory) -> list[Flight]:
+    root = tmp_path_factory.mktemp("sitl")
+    with ThreadPoolExecutor() as pool:
+        return list(pool.map(lambda s: fly(root / f"x{s}", s), SPEEDUPS))
+
+
+def metres(a: Position | Truth, b: Position | Truth) -> float:
+    north = (a.lat_deg - b.lat_deg) * METRES_PER_DEG
+    east = (a.lon_deg - b.lon_deg) * METRES_PER_DEG * math.cos(math.radians(HOME_LAT_DEG))
+    return math.hypot(north, east)
+
+
+def gps_error(flight: Flight, start_s: float, end_s: float) -> list[float]:
+    truth = flight.recording.truth
+    return [
+        metres(g, min(truth, key=lambda t: abs(t.t_s - g.t_s)))
+        for g in flight.recording.raw_gps
+        if start_s <= g.t_s <= end_s
+    ]
+
+
+def test_fault_times_are_met_on_simulation_time(flights: list[Flight]) -> None:
+    """SYS-FLT-001 and SYS-LNK-004: live time and log time are the same clock."""
+    for flight in flights:
+        (fault,) = flight.recording.faults
+        assert fault.start_s == pytest.approx(flight.start_s, abs=0.2)
+        assert fault.end_s == pytest.approx(flight.stop_s, abs=0.2)
+
+
+def test_jump_reaches_the_raw_gps_and_not_the_truth(flights: list[Flight]) -> None:
+    """SYS-FLT-002."""
+    for flight in flights:
+        during = gps_error(flight, flight.start_s + 1, flight.stop_s - 0.5)
+        assert during and min(during) > 40
+        assert max(gps_error(flight, flight.start_s - 20, flight.start_s - 1)) < 10
+        truth = flight.recording.truth
+        steps = [metres(a, b) for a, b in itertools.pairwise(truth)]
+        assert max(steps) < 5
+
+
+def test_records_the_autopilots_view(flights: list[Flight]) -> None:
+    """SYS-GRD-002, and our own parameters on top of the stock ones (D-013)."""
+    for flight in flights:
+        recording = flight.recording
+        assert recording.version.startswith("ArduPlane V4.7.3")
+        assert recording.parameters["ROLL_LIMIT_DEG"] == 45
+        assert [m.text for m in recording.modes] == ["TAKEOFF", "LOITER", "CRUISE"]
+        assert any("DCM active" in m.text for m in recording.messages)
+
+
+def test_simulator_speed_does_not_change_the_flight(flights: list[Flight]) -> None:
+    """SYS-LNK-004."""
+    peaks = [
+        max(abs(t.roll_deg) for t in f.recording.truth if f.start_s <= t.t_s <= f.start_s + 20)
+        for f in flights
+    ]
+    assert peaks[0] == pytest.approx(peaks[1], abs=3)
+
+
+def test_frozen_simulator_is_a_silent_link(tmp_path: Path) -> None:
+    """SYS-LNK-002."""
+    with ArduPlane(tmp_path / "run", instance=30) as plane:
+        process = plane._sitl.process
+        process.send_signal(signal.SIGSTOP)
+        try:
+            with pytest.raises(LinkSilentError):
+                plane.wait_until(plane.state().t_s + 100)
+        finally:
+            process.send_signal(signal.SIGCONT)
+
+
+def test_used_run_folder_and_port_are_refused(tmp_path: Path) -> None:
+    """SYS-SCN-001: no state from an earlier run, and never another simulator."""
+    (tmp_path / "old").write_text("")
+    with pytest.raises(RigError, match="not empty"):
+        Sitl(tmp_path, instance=31)
+    with ArduPlane(tmp_path / "a", instance=31), pytest.raises(RigError, match="in use"):
+        Sitl(tmp_path / "b", instance=31)

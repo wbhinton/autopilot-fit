@@ -1,0 +1,115 @@
+"""What the core knows about an autopilot. Adapters implement it (SYS-LNK-003).
+
+Times are seconds of simulation time and share one zero per flight, live and
+in the recording (SYS-LNK-004, D-014).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Protocol
+
+
+class RigError(Exception):
+    """The rig failed, not the autopilot: the run is an ERROR (SYS-GRD-003)."""
+
+
+class LinkSilentError(RigError):
+    """Nothing heard from the autopilot for too long: the run is INVALID (SYS-LNK-002)."""
+
+
+class Mode(StrEnum):
+    TAKEOFF = "takeoff"
+    LOITER = "loiter"
+    CRUISE = "cruise"
+
+
+@dataclass(frozen=True, slots=True)
+class GpsJump:
+    """The GPS position steps sideways while the fault is on. Truth is untouched."""
+
+    north_m: float = 0.0
+    east_m: float = 0.0
+
+
+@dataclass(frozen=True, slots=True)
+class State:
+    """The autopilot's own view, live. Never graded (SYS-GRD-001)."""
+
+    t_s: float
+    mode: str
+    armed: bool
+    height_m: float  # above home
+
+
+@dataclass(frozen=True, slots=True)
+class Truth:
+    t_s: float
+    lat_deg: float
+    lon_deg: float
+    height_m: float  # above the point where the aircraft was armed
+    roll_deg: float
+    pitch_deg: float
+    yaw_deg: float
+
+
+@dataclass(frozen=True, slots=True)
+class Position:
+    t_s: float
+    lat_deg: float
+    lon_deg: float
+
+
+@dataclass(frozen=True, slots=True)
+class Airspeed:
+    t_s: float
+    ms: float
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    t_s: float
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class FaultInterval:
+    name: str
+    start_s: float
+    end_s: float | None  # None: still on when the recording ends
+
+
+@dataclass(frozen=True, slots=True)
+class Recording:
+    """One flight, from arming on. Truth beside the autopilot's view (SYS-GRD-002)."""
+
+    version: str
+    parameters: dict[str, float]  # as they were when the aircraft was armed
+    truth: tuple[Truth, ...]
+    true_airspeed: tuple[Airspeed, ...]
+    raw_gps: tuple[Position, ...]  # what the GPS receiver told the autopilot
+    estimate: tuple[Position, ...]  # where the autopilot believes it is
+    modes: tuple[Event, ...]
+    messages: tuple[Event, ...]
+    faults: tuple[FaultInterval, ...]
+
+
+class Autopilot(Protocol):
+    """One simulated flight."""
+
+    def state(self) -> State: ...
+
+    def wait_until(self, t_s: float) -> None: ...
+
+    def takeoff(self, height_m: float) -> None:
+        """Arm, take off and return when the aircraft is near ``height_m``."""
+
+    def set_mode(self, mode: Mode) -> None: ...
+
+    def start_fault(self, fault: GpsJump) -> None: ...
+
+    def stop_fault(self, fault: GpsJump) -> None: ...
+
+    def finish(self) -> Recording:
+        """End the simulation and return what it recorded."""

@@ -1,0 +1,76 @@
+"""ArduPlane in its own simulator, as the core sees it (D-003, D-008)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import TracebackType
+from typing import Self
+
+from adapters.ardupilot.faults import jump_parameter
+from adapters.ardupilot.link import Link, connect, mavlink
+from adapters.ardupilot.onboard_log import read_log
+from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
+from core.autopilot import GpsJump, Mode, Recording, State
+
+MODES = {Mode.TAKEOFF: 13, Mode.LOITER: 12, Mode.CRUISE: 7}
+READY_TIMEOUT_S = 90.0  # the estimator needs about 25 s after a start
+TAKEOFF_TIMEOUT_S = 120.0
+NEAR = 0.9  # of the takeoff height
+
+
+class ArduPlane:
+    """One flight. Use it in a ``with`` block, so that the simulator always stops."""
+
+    def __init__(self, run_dir: Path, instance: int = 0, speedup: int = 4) -> None:
+        self._sitl = Sitl(run_dir, instance, speedup)
+        try:
+            self._link = Link(connect(self._sitl.port), self._sitl.running)
+            self._link.open()
+        except BaseException:
+            self._sitl.stop()
+            raise
+
+    def state(self) -> State:
+        return self._link.state()
+
+    def wait_until(self, t_s: float) -> None:
+        self._link.wait_until(t_s)
+
+    def set_mode(self, mode: Mode) -> None:
+        self._link.set_mode(MODES[mode])
+
+    def takeoff(self, height_m: float) -> None:
+        # Also keeps us out of the start-up, when ArduPlane drops a mode it has accepted.
+        self._link.wait_for(lambda: self._link.ready_to_arm, "readiness to arm", READY_TIMEOUT_S)
+        self._link.set_parameter("TKOFF_ALT", height_m)
+        self.set_mode(Mode.TAKEOFF)
+        self._link.command(mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1)
+        self._link.wait_for(
+            lambda: self.state().height_m >= NEAR * height_m, "takeoff", TAKEOFF_TIMEOUT_S
+        )
+
+    def start_fault(self, fault: GpsJump) -> None:
+        self._link.set_parameter(*jump_parameter(fault, HOME_LAT_DEG))
+
+    def stop_fault(self, fault: GpsJump) -> None:
+        name, _ = jump_parameter(fault, HOME_LAT_DEG)
+        self._link.set_parameter(name, 0.0)
+
+    def finish(self) -> Recording:
+        self.close()
+        return read_log(self._sitl.log_path())
+
+    def close(self) -> None:
+        self._link.close()
+        self._sitl.stop()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        error: BaseException | None,
+        trace: TracebackType | None,
+    ) -> None:
+        self.close()

@@ -14,7 +14,8 @@ pymavlink = "==2.4.50"
 
 [tasks]
 fetch-sitl = "python -m tools.fetch_sitl"
-test = "pytest"
+test = "pytest -m 'not sitl'"
+test-sitl = "pytest -m sitl"
 lint = "ruff check ."
 fmt = "ruff format ."
 fmt-check = "ruff format --check ."
