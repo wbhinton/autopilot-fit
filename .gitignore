@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+# ROS 2 workspace output
+build/
+install/
+log/
+# Run output, ArduPilot logs, bag files
+runs/
+*.BIN
+*.tlog
+*.mcap
+# Editors
+.vscode/
+.idea/
