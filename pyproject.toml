@@ -19,5 +19,5 @@ packages = ["core", "adapters", "runner", "tools", "tests"]
 modules = ["ros2.convert"]  # node.py needs ROS, which is in an environment of its own
 
 [[tool.mypy.overrides]]
-module = ["pymavlink", "pymavlink.*"]
+module = ["pymavlink", "pymavlink.*", "pyulog"]
 ignore_missing_imports = true

@@ -7,32 +7,25 @@ to look at; grading uses the onboard log (D-014).
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from typing import Any
 
-from adapters.ardupilot.sitl import HOME_ALT_M
 from core.autopilot import Live, Position, State, Truth, Watch
 
-RATES_HZ = {"SIM_STATE": 25, "GPS_RAW_INT": 5}
 FIX_3D = 3
 
 
 class Watcher:
-    def __init__(self, watch: Watch) -> None:
+    def __init__(self, watch: Watch, truth_of: Callable[[Any, float], Truth | None]) -> None:
+        self._truth_of = truth_of  # the truth in a message, if it holds one
         self._watch: Watch | None = watch
         self._truth: Truth | None = None
         self._gps: Position | None = None
         self.fault = ""
 
     def see(self, message: Any, state: State) -> None:
+        self._truth = self._truth_of(message, state.t_s) or self._truth
         match message.get_type():
-            case "SIM_STATE":
-                self._truth = Truth(
-                    state.t_s,
-                    message.lat_int / 1e7,
-                    message.lon_int / 1e7,
-                    message.alt - HOME_ALT_M,
-                    *_degrees(message),
-                )
             case "GPS_RAW_INT":
                 fix = message.fix_type >= FIX_3D
                 self._gps = (
@@ -40,7 +33,7 @@ class Watcher:
                 )
             case "ATTITUDE" if self._watch is not None and self._truth is not None:
                 estimate = Truth(
-                    state.t_s, state.lat_deg, state.lon_deg, state.height_m, *_degrees(message)
+                    state.t_s, state.lat_deg, state.lon_deg, state.height_m, *degrees(message)
                 )
                 live = Live(
                     state.t_s, str(state.mode), estimate, self._truth, self._gps, self.fault
@@ -51,7 +44,7 @@ class Watcher:
                     self._watch = None
 
 
-def _degrees(message: Any) -> tuple[float, float, float]:
+def degrees(message: Any) -> tuple[float, float, float]:
     return (
         math.degrees(message.roll),
         math.degrees(message.pitch),

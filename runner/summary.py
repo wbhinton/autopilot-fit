@@ -54,12 +54,12 @@ def verdicts(grades: Sequence[Grade]) -> str:
     return ", ".join(f"{counts[v]} {v}" for v in Verdict if counts[v])
 
 
-def report(flights: Sequence[Flight], commit: str) -> str:
+def report(flights: Sequence[Flight], commit: str, autopilot: str) -> str:
     tests: dict[str, list[Grade]] = {}
     for flight in flights:
         tests.setdefault(flight.test, []).append(flight.grade)
     lines = [
-        f"# Test run, commit {commit}",
+        f"# Test run of {autopilot}, commit {commit}",
         "",
         f"{len(flights)} flights: {verdicts([f.grade for f in flights])}",
         "",

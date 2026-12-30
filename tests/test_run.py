@@ -186,7 +186,9 @@ def test_report_shows_the_spread_of_repeats() -> None:
         graded(Verdict.INVALID, 99, 1),  # not the test, so not in the spread
         Grade(Verdict.ERROR, "rig"),
     ]
-    text = report([Flight("T", f"T-r{i}", ("SYS-X",), g) for i, g in enumerate(grades)], "abc")
+    text = report(
+        [Flight("T", f"T-r{i}", ("SYS-X",), g) for i, g in enumerate(grades)], "abc", "Px4"
+    )
     assert "| T | 1 PASS, 1 FAIL, 1 INVALID, 1 ERROR | bank | 40.00 | 56.00 | at most 55 |" in text
     assert "| height | 80.00 | 90.00 | at least 30 |" in text
     assert "| T-r3 | SYS-X | ERROR | rig |" in text

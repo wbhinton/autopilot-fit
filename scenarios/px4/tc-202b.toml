@@ -1,0 +1,21 @@
+# PX4. It follows this jump after 7 s (D-028, docs/spikes/2026-12-30-px4.md).
+id = "TC-202b"
+title = "GPS position jumps 50 m east for 15 s in a loiter"
+requirements = [
+    "SYS-FLT-001", "SYS-FLT-002", "SYS-GRD-001", "SYS-GRD-002", "SYS-LNK-004",
+]
+takeoff_height_m = 100
+settle_s = 40
+start_bearings_deg = [0, 90, 180, 270]  # from the centre of the circle; one flight each
+
+[gps_jump]
+loiter_radius_m = 80    # flown at 80 m
+before_s = 60           # a little over one lap, at 9 m/s
+east_m = 50
+duration_s = 15
+
+[gps_jump.limits]
+distance_m = 60
+bank_margin_deg = 10    # over the configured roll limit (guess)
+floor_m = 30
+after_s = 30

@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 
-from adapters.ardupilot.watch import Watcher
+from adapters.ardupilot.autopilot import live_truth
+from adapters.watch import Watcher
 from core.autopilot import Live, Mode, Position, State, Truth
 from core.geometry import Plane
 from core.grade import Grade, Verdict
@@ -33,7 +34,7 @@ ATTITUDE = message("ATTITUDE", roll=0.4, pitch=0, yaw=0)
 
 def test_what_is_sent_is_the_flight() -> None:
     seen: list[Live] = []
-    watcher = Watcher(seen.append)
+    watcher = Watcher(seen.append, live_truth)
     watcher.see(ATTITUDE, STATE)
     assert not seen  # no truth yet
     watcher.see(SIM, STATE)
@@ -59,7 +60,7 @@ def test_a_broken_watcher_is_dropped() -> None:
         calls.append(live)
         raise RuntimeError("no")
 
-    watcher = Watcher(broken)
+    watcher = Watcher(broken, live_truth)
     for m in (SIM, ATTITUDE, ATTITUDE):
         watcher.see(m, STATE)
     assert len(calls) == 1

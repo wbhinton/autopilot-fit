@@ -50,9 +50,11 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/tomli-2.5.0-pyh5ded981_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/typing_extensions-4.16.0-pyhcf101f3_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda
+      - pypi: https://files.pythonhosted.org/packages/19/5f/cfe852817d9010a612084bcd10fb29f1f03e0679eb515845a2f0b75af61c/pyulog-1.4.0-py3-none-any.whl
       - pypi: https://files.pythonhosted.org/packages/1b/05/d170a20a8dee6f218c8bb92a316029c31b85483bd2ac75d83ee7f936d480/pymavlink-2.4.50-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/78/e3/c6b5f09a1d47a5fda375eb7529c13946a375de6beb2b1ebd11f247ac7c87/fastcrc-0.5.0-cp313-cp313-manylinux_2_17_x86_64.manylinux2014_x86_64.whl
       - pypi: https://files.pythonhosted.org/packages/88/41/0d91bfe45f8a2c6895a2e9e62d9f90b33191d43d1a68b2bdae310e662d58/lxml-6.2.1-cp313-cp313-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl
+      - pypi: https://files.pythonhosted.org/packages/d5/7c/4ffcbb7484c0cfb386841ae4d40a63d3ac9dfd07c75f5ca3be5015306bcd/numpy-2.6.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
   ros:
     channels:
     - url: https://prefix.dev/robostack-lyrical/
@@ -4778,6 +4780,15 @@ packages:
   run_exports: {}
   size: 30273
   timestamp: 1796952010801
+- pypi: https://files.pythonhosted.org/packages/19/5f/cfe852817d9010a612084bcd10fb29f1f03e0679eb515845a2f0b75af61c/pyulog-1.4.0-py3-none-any.whl
+  name: pyulog
+  version: 1.4.0
+  sha256: fbcfcf6c7e263421f9ba81755b708a2769e4d5da4ab87a7e6eba56eb55985b08
+  requires_dist:
+  - numpy<1.25 ; python_full_version < '3.9'
+  - numpy>=1.25 ; python_full_version >= '3.9'
+  - pytest ; extra == 'test'
+  - ddt ; extra == 'test'
 - pypi: https://files.pythonhosted.org/packages/1b/05/d170a20a8dee6f218c8bb92a316029c31b85483bd2ac75d83ee7f936d480/pymavlink-2.4.50-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl
   name: pymavlink
   version: 2.4.50
@@ -4800,3 +4811,8 @@ packages:
   - beautifulsoup4 ; extra == 'htmlsoup'
   - lxml-html-clean ; extra == 'html-clean'
   requires_python: '>=3.8'
+- pypi: https://files.pythonhosted.org/packages/d5/7c/4ffcbb7484c0cfb386841ae4d40a63d3ac9dfd07c75f5ca3be5015306bcd/numpy-2.6.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+  name: numpy
+  version: 2.6.0
+  sha256: f70aa880e06c55d07ad9b0575a524204309cbe16e19daf37c15e064e397f4e78
+  requires_python: '>=3.12'

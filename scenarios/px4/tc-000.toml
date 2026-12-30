@@ -1,0 +1,12 @@
+# Rig check with PX4 (D-029).
+id = "TC-000"
+title = "60 s of level cruise"
+requirements = ["SYS-LNK-002", "SYS-SCN-001"]
+takeoff_height_m = 100
+settle_s = 10
+
+[cruise]
+duration_s = 60
+link_gap_s = 0.5        # host clock (guess)
+bank_deg = 10
+estimate_error_m = 10   # (guess)

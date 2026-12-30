@@ -42,7 +42,7 @@ Verification: T test, D demonstration, I inspection.
 | --- | --- | --- | --- | --- |
 | SYS-LNK-001 | Arm, change mode, upload a mission and read it back over MAVLink | STK-001 | T | TC-001 |
 | SYS-LNK-002 | End a run as INVALID when the link is silent for 2 s (guess) on the monotonic host clock | STK-003 | T | TC-000 |
-| SYS-LNK-003 | Keep autopilot-specific code inside its adapter; `core/` imports neither MAVLink nor ROS | STK-006 | T | Unit test on imports |
+| SYS-LNK-003 | Keep autopilot-specific code inside its adapter; `core/` imports neither MAVLink nor ROS | STK-006 | T | Unit test on imports; TC-000 and TC-202 on both autopilots |
 | SYS-LNK-004 | Put truth, the autopilot's view and fault times on one simulation clock, and grade on that clock only (D-014) | STK-003 | T | TC-202 at two simulator speeds |
 | SYS-FLT-001 | Start and end a fault at a scripted time after the aircraft is established, within 0.2 s (guess) of simulation time | STK-002 | T | TC-202 |
 | SYS-FLT-002 | Inject faults through the simulator's own interfaces, and leave truth untouched | STK-002 | T | TC-202 |
@@ -69,6 +69,8 @@ Verification: T test, D demonstration, I inspection.
 | TC-201 | GPS lost for 30 s in a loiter: the receiver has no fix (D-021). (a) Calm air, (b) 8 m/s of wind with gusts, (c) 5 m/s of wind that turns by 90 deg at the loss (D-025) | The estimator stops claiming GPS within 5 s (guess) of the loss and uses it again within 5 s (guess) of the return; never more than 30 m for (a), 40 m for (b) and 245 m for (c) (guesses) from the circle; within 10 m of it for good by 30 s (guess) after the return; bank within the configured roll limit plus 10 deg, above 30 m and above the configured minimum airspeed, to 60 s after the return. INVALID if the receiver kept a fix, or the wind was another than asked for |
 | TC-202 | GPS position jumps 50 m east in a loiter, then jumps back: (a) after 5 s, (b) after 15 s; (c) and (d) are the same in 8 m/s of wind with gusts (D-026). Each is flown from four starting points, 90 deg apart on the circle (D-012). **The first graded fault (D-007)** | From the jump to 30 s after it ends: bank within the configured roll limit plus 10 deg (55 deg, D-013), true distance from the loiter circle under 25 m for (a) and (c) and 60 m for (b) and (d), above 30 m and above the configured minimum airspeed (10 m/s, D-016). INVALID unless the autopilot's raw GPS message shows the jump |
 
+ArduPlane flies all of these. PX4 flies TC-000 and TC-202 (a) and (b), with the same limits; its configured minimum airspeed is 7 m/s, and it circles for 60 s before the jump instead of 30, because it is slower (D-029).
+
 IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 5xx actuators, 6xx power.
 
 ## Roadmap
@@ -78,7 +80,7 @@ IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 
 | 1 | ArduPilot SITL, MAVLink adapter, one graded flight | TC-000 and TC-202 graded from one command. **Met 30 Dec 2026** |
 | 2 | Suite and CI | TC-000, TC-001, TC-101, TC-201 and TC-202 run 5 times each unattended, every FAIL is explained, and a smoke suite runs in GitHub Actions. **Met 30 Dec 2026:** 65 of 65 PASS (D-024) |
 | 3 | ROS 2 node | A run is watched live and replayed from a bag, with SYS-ROS-002 shown. **Met 30 Dec 2026** (D-027) |
-| 4 | PX4 adapter | TC-000 and TC-202 run on PX4 without changes to `core/` (Q5) |
+| 4 | PX4 adapter | TC-000 and TC-202 run on PX4 without changes to `core/` (Q5). **Met 30 Dec 2026:** 45 of 45 PASS (D-029) |
 
 ## Open questions
 

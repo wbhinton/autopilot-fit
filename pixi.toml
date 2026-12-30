@@ -11,6 +11,7 @@ mypy = "*"
 
 [pypi-dependencies]
 pymavlink = "==2.4.50"
+pyulog = "==1.4.0"
 
 # ROS 2 has its own Python. Nothing that flies or grades needs it (D-027).
 [feature.ros]
@@ -38,6 +39,7 @@ ros = { features = ["ros"], no-default-feature = true }
 
 [tasks]
 fetch-sitl = "python -m tools.fetch_sitl"
+fetch-px4 = "python -m tools.fetch_px4"
 fly = "python -m runner.run"
 test = "pytest -m 'not sitl'"
 test-sitl = "pytest -m sitl"

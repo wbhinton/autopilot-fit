@@ -5,8 +5,8 @@ from typing import Any
 
 import pytest
 
-from adapters.ardupilot.link import mavlink
 from adapters.ardupilot.mission import Item, to_items, to_waypoint
+from adapters.link import mavlink
 from core.autopilot import RigError, Waypoint
 from tests.test_ardupilot_link import FakeAutopilot, link_to, message
 

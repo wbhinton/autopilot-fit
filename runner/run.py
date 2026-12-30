@@ -1,6 +1,7 @@
 """Fly and grade scenarios, several at a time (SYS-SCN-002, SYS-LOG-001).
 
 Run: ``pixi run fly`` for every scenario, or ``pixi run fly scenarios/tc-000.toml ...``
+``--autopilot px4`` flies PX4 instead of ArduPlane, with the scenarios of ``scenarios/px4/``.
 ``--repeat 5`` flies everything five times.
 With ``--live`` the ROS 2 node can show and record it (``ros2/node.py``).
 With ``--smoke``: one flight per scenario, as in GitHub Actions.
@@ -31,6 +32,7 @@ from pathlib import Path
 from typing import Protocol
 
 from adapters.ardupilot.autopilot import ArduPlane
+from adapters.px4.autopilot import Px4
 from core.autopilot import Autopilot, RigError, Watch
 from core.fly import fly, grade
 from core.grade import Grade, Verdict, grade_error
@@ -46,6 +48,13 @@ class Pilot(Protocol):
     def __call__(
         self, run_dir: Path, instance: int, speedup: int, watch: Watch | None = None
     ) -> AbstractContextManager[Autopilot]: ...
+
+
+# Each autopilot flies its own scenarios: their aircraft differ (D-029).
+AUTOPILOTS: dict[str, tuple[Pilot, Path]] = {
+    "ardupilot": (ArduPlane, ROOT / "scenarios"),
+    "px4": (Px4, ROOT / "scenarios" / "px4"),
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,7 +186,7 @@ def run_jobs(
         Flight(job.test, job.name, job.scenario.requirements, result)
         for job, result in zip(jobs, results, strict=True)
     ]
-    (folder / "summary.md").write_text(report(flights, commit))
+    (folder / "summary.md").write_text(report(flights, commit, getattr(pilot, "__name__", "?")))
     return results
 
 
@@ -190,7 +199,8 @@ def exit_code(results: Sequence[Grade]) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Fly and grade scenarios.")
-    parser.add_argument("scenarios", nargs="*", type=Path, help="default: all of scenarios/")
+    parser.add_argument("scenarios", nargs="*", type=Path, help="default: all of this autopilot")
+    parser.add_argument("--autopilot", choices=AUTOPILOTS, default="ardupilot")
     parser.add_argument("--jobs", type=int, default=min(8, max(1, (os.cpu_count() or 2) // 2)))
     parser.add_argument("--speedup", type=int, default=6, help="simulator speed")
     parser.add_argument("--repeat", type=int, default=1, help="fly everything this often")
@@ -200,10 +210,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--smoke", action="store_true", help="one flight per scenario")
     args = parser.parse_args(argv)
+    pilot, scenarios = AUTOPILOTS[args.autopilot]
     try:
-        jobs = plan(
-            args.scenarios or sorted((ROOT / "scenarios").glob("*.toml")), args.smoke, args.repeat
-        )
+        jobs = plan(args.scenarios or sorted(scenarios.glob("*.toml")), args.smoke, args.repeat)
     except ScenarioError as error:
         parser.error(str(error))
     folder = ROOT / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -212,6 +221,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         folder,
         1 if args.live else args.jobs,
         args.speedup,
+        pilot,
         keep_logs=args.keep_logs,
         live_port=PORT if args.live else None,
     )

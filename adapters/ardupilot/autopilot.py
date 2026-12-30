@@ -6,21 +6,28 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from types import TracebackType
-from typing import Self
+from typing import Any, Self
 
 from adapters.ardupilot.faults import FAULT_NAMES, NORMAL, fault_parameter
-from adapters.ardupilot.link import Link, connect, mavlink
+from adapters.ardupilot.link import Link, connect
 from adapters.ardupilot.mission import to_items, to_waypoint
 from adapters.ardupilot.modes import MODES
 from adapters.ardupilot.onboard_log import read_log
-from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
-from adapters.ardupilot.watch import RATES_HZ as WATCH_RATES_HZ
-from adapters.ardupilot.watch import Watcher
-from core.autopilot import Fault, Mode, Recording, State, Watch, Waypoint, Wind
+from adapters.ardupilot.sitl import HOME_ALT_M, HOME_LAT_DEG, Sitl
+from adapters.link import mavlink
+from adapters.watch import Watcher, degrees
+from core.autopilot import Fault, Mode, Recording, State, Truth, Watch, Waypoint, Wind
 
 READY_TIMEOUT_S = 90.0  # the estimator needs about 25 s after a start
 TAKEOFF_TIMEOUT_S = 120.0
 NEAR = 0.9  # of the takeoff height
+
+
+def live_truth(message: Any, t_s: float) -> Truth | None:
+    if message.get_type() != "SIM_STATE":
+        return None
+    lat, lon = message.lat_int / 1e7, message.lon_int / 1e7
+    return Truth(t_s, lat, lon, message.alt - HOME_ALT_M, *degrees(message))
 
 
 class ArduPlane:
@@ -34,9 +41,9 @@ class ArduPlane:
             self._mission: tuple[Waypoint, ...] = ()
             self._link = Link(connect(self._sitl.port), self._sitl.running)
             self._link.open()
-            self._watcher = Watcher(watch) if watch else None
+            self._watcher = Watcher(watch, live_truth) if watch else None
             if self._watcher:
-                self._link.ask_for(WATCH_RATES_HZ)
+                self._link.ask_for({"SIM_STATE": 25, "GPS_RAW_INT": 5})
                 self._link.on_message = self._watcher.see
         except BaseException:
             self._sitl.stop()

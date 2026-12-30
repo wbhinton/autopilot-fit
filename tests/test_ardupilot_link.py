@@ -6,7 +6,8 @@ from typing import Any
 
 import pytest
 
-from adapters.ardupilot.link import SILENT_S, Link, mavlink
+from adapters.ardupilot.link import Link
+from adapters.link import SILENT_S, mavlink
 from core.autopilot import LinkSilentError, RigError
 
 
