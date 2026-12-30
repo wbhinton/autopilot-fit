@@ -66,7 +66,7 @@ Verification: T test, D demonstration, I inspection.
 | TC-001 | Four-waypoint mission | Mission read back unchanged; every waypoint reached in order; stays above 30 m |
 | TC-101 | RC link lost in cruise | Failsafe reported within the configured time plus 0.5 s (guess); turns home and arrives; bank limit kept |
 | TC-201 | GPS lost for 30 s in a loiter | Loss reported; stays above 30 m and above stall speed; back in the loiter within 30 s of GPS returning (guess) |
-| TC-202 | GPS position jumps 50 m east in a loiter, then jumps back: (a) after 5 s, (b) after 15 s. Each is flown from four starting points, 90 deg apart on the circle (D-012). **The first graded fault (D-007)** | From the jump to 30 s after it ends: bank within the configured roll limit plus 10 deg (55 deg, D-013), true distance from the loiter circle under 25 m for (a) and 60 m for (b), above 30 m and above stall speed. INVALID unless the autopilot's raw GPS message shows the jump |
+| TC-202 | GPS position jumps 50 m east in a loiter, then jumps back: (a) after 5 s, (b) after 15 s. Each is flown from four starting points, 90 deg apart on the circle (D-012). **The first graded fault (D-007)** | From the jump to 30 s after it ends: bank within the configured roll limit plus 10 deg (55 deg, D-013), true distance from the loiter circle under 25 m for (a) and 60 m for (b), above 30 m and above the configured minimum airspeed (10 m/s, D-016). INVALID unless the autopilot's raw GPS message shows the jump |
 
 IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 5xx actuators, 6xx power.
 

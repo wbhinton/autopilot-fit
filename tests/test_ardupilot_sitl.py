@@ -90,7 +90,7 @@ def test_records_the_autopilots_view(flights: list[Flight]) -> None:
         recording = flight.recording
         assert recording.version.startswith("ArduPlane V4.7.3")
         assert recording.parameters["ROLL_LIMIT_DEG"] == 45
-        assert [m.text for m in recording.modes] == ["TAKEOFF", "LOITER", "CRUISE"]
+        assert [m.text for m in recording.modes] == [Mode.TAKEOFF, Mode.LOITER, Mode.CRUISE]
         assert any("DCM active" in m.text for m in recording.messages)
 
 

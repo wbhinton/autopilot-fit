@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from types import TracebackType
 from typing import Self
 
 from adapters.ardupilot.faults import jump_parameter
 from adapters.ardupilot.link import Link, connect, mavlink
+from adapters.ardupilot.modes import MODES
 from adapters.ardupilot.onboard_log import read_log
 from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
 from core.autopilot import GpsJump, Mode, Recording, State
 
-MODES = {Mode.TAKEOFF: 13, Mode.LOITER: 12, Mode.CRUISE: 7}
 READY_TIMEOUT_S = 90.0  # the estimator needs about 25 s after a start
 TAKEOFF_TIMEOUT_S = 120.0
 NEAR = 0.9  # of the takeoff height
@@ -58,7 +59,7 @@ class ArduPlane:
 
     def finish(self) -> Recording:
         self.close()
-        return read_log(self._sitl.log_path())
+        return replace(read_log(self._sitl.log_path()), link_gap_s=self._link.longest_gap_s)
 
     def close(self) -> None:
         self._link.close()

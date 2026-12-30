@@ -12,6 +12,7 @@ from typing import Any, Protocol
 
 from pymavlink import mavutil
 
+from adapters.ardupilot.modes import mode_name
 from core.autopilot import LinkSilentError, RigError, State
 
 SILENT_S = 2.0  # host clock (guess, SYS-LNK-002)
@@ -57,6 +58,7 @@ class Link:
         self._running = running
         self._host_clock = host_clock
         self._heard = host_clock()
+        self.longest_gap_s = 0.0  # since the link was opened
         self._heartbeat_sent = -HEARTBEAT_S + self._heard
         self.now_s = 0.0
         self._mode = -1
@@ -71,13 +73,13 @@ class Link:
             message = getattr(mavlink, f"MAVLINK_MSG_ID_{name}")
             self.command(mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, message, 1e6 / hz)
         self.wait_for(lambda: self.now_s > 0, "simulation time", timeout_s)
+        self.longest_gap_s = 0.0
 
     def close(self) -> None:
         self._connection.close()
 
     def state(self) -> State:
-        mode = mavutil.mode_mapping_apm.get(self._mode, str(self._mode))
-        return State(self.now_s, mode, self._armed, self._height_m)
+        return State(self.now_s, mode_name(self._mode), self._armed, self._height_m)
 
     def receive(self) -> Any:
         """Handle one message, or raise when the link is silent."""
@@ -94,7 +96,9 @@ class Link:
             if silent >= SILENT_S:
                 raise LinkSilentError(f"link silent for {silent:.1f} s at t = {self.now_s:.2f} s")
             return None
-        self._heard = self._host_clock()
+        heard = self._host_clock()
+        self.longest_gap_s = max(self.longest_gap_s, heard - self._heard)
+        self._heard = heard
         match message.get_type():
             case "ATTITUDE":
                 self.now_s = message.time_boot_ms / 1000

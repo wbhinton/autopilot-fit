@@ -7,7 +7,7 @@ import pytest
 
 from adapters.ardupilot.faults import EAST, NORTH, jump_parameter
 from adapters.ardupilot.onboard_log import to_recording
-from core.autopilot import FaultInterval, GpsJump, RigError
+from core.autopilot import FaultInterval, GpsJump, Mode, RigError
 
 
 def row(kind: str, t: float, **fields: Any) -> SimpleNamespace:
@@ -22,6 +22,7 @@ FLIGHT = [
     row("VER", 0, FWS="ArduPlane V4.7.3"),
     row("PARM", 0, Name=EAST, Value=0.0),
     row("PARM", 0, Name="ROLL_LIMIT_DEG", Value=45.0),
+    row("PARM", 0, Name="AIRSPEED_MIN", Value=10.0),
     row("MODE", 0, ModeNum=12),
     sim(0, 584.0),
     row("SIM2", 0, As=22.0),
@@ -36,7 +37,7 @@ def test_reads_truth_beside_the_autopilots_view() -> None:
     recording = to_recording(FLIGHT)
     assert [t.height_m for t in recording.truth] == [0.0, 100.0]
     assert len(recording.raw_gps) == 1  # the second receiver is left out
-    assert recording.modes[0].text == "LOITER"
+    assert recording.modes[0].text == Mode.LOITER
     assert recording.parameters["ROLL_LIMIT_DEG"] == 45.0
     assert recording.faults == ()
 

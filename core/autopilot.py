@@ -38,7 +38,7 @@ class State:
     """The autopilot's own view, live. Never graded (SYS-GRD-001)."""
 
     t_s: float
-    mode: str
+    mode: str  # a ``Mode`` value, or the autopilot's own name
     armed: bool
     height_m: float  # above home
 
@@ -85,14 +85,17 @@ class Recording:
     """One flight, from arming on. Truth beside the autopilot's view (SYS-GRD-002)."""
 
     version: str
-    parameters: dict[str, float]  # as they were when the aircraft was armed
+    parameters: dict[str, float]  # as they were when the log began
+    roll_limit_deg: float  # configured in the autopilot
+    min_airspeed_ms: float  # configured in the autopilot
     truth: tuple[Truth, ...]
     true_airspeed: tuple[Airspeed, ...]
     raw_gps: tuple[Position, ...]  # what the GPS receiver told the autopilot
     estimate: tuple[Position, ...]  # where the autopilot believes it is
-    modes: tuple[Event, ...]
+    modes: tuple[Event, ...]  # a ``Mode`` value, or the autopilot's own name
     messages: tuple[Event, ...]
     faults: tuple[FaultInterval, ...]
+    link_gap_s: float = 0.0  # longest silence on the live link, on the host clock
 
 
 class Autopilot(Protocol):

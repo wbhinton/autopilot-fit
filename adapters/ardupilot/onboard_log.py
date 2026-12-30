@@ -6,9 +6,10 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
-from pymavlink import DFReader, mavutil
+from pymavlink import DFReader
 
 from adapters.ardupilot.faults import GLITCH_PARAMETERS
+from adapters.ardupilot.modes import mode_name
 from core.autopilot import (
     Airspeed,
     Event,
@@ -63,7 +64,7 @@ def to_recording(messages: Iterable[Any]) -> Recording:
             case "POS":
                 estimate.append(Position(t, m.Lat, m.Lng))
             case "MODE":
-                modes.append(Event(t, mavutil.mode_mapping_apm.get(m.ModeNum, str(m.ModeNum))))
+                modes.append(Event(t, mode_name(m.ModeNum)))
             case "MSG":
                 texts.append(Event(t, m.Message))
             case "VER":
@@ -82,9 +83,13 @@ def to_recording(messages: Iterable[Any]) -> Recording:
         faults.append(FaultInterval("gps-jump", fault_start, None))
     if not (version and truth and airspeed and raw_gps and estimate):
         raise RigError("the onboard log has no version, truth, raw GPS or estimate")
+    if missing := {"ROLL_LIMIT_DEG", "AIRSPEED_MIN"} - parameters.keys():
+        raise RigError(f"the onboard log has no {sorted(missing)}")
     return Recording(
         version,
         parameters,
+        parameters["ROLL_LIMIT_DEG"],
+        parameters["AIRSPEED_MIN"],
         tuple(truth),
         tuple(airspeed),
         tuple(raw_gps),
