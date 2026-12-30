@@ -97,13 +97,13 @@ def test_exit_codes() -> None:
 
 def test_all_scenarios() -> None:
     names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")))]
-    assert len(names) == 11
+    assert len(names) == 12
     assert names[0] == "TC-000"
 
 
 def test_smoke_flies_each_scenario_once() -> None:
     names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")), smoke=True)]
-    assert names == ["TC-000", "TC-101a", "TC-101b", "TC-202a-000", "TC-202b-000"]
+    assert names == ["TC-000", "TC-101a", "TC-101b", "TC-201-000", "TC-202a-000", "TC-202b-000"]
 
 
 @pytest.mark.parametrize(

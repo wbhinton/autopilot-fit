@@ -20,7 +20,7 @@ import subprocess
 import sys
 import traceback
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass
 from datetime import datetime
@@ -103,6 +103,7 @@ def run_job(
         **asdict(result),
     }
     (folder / "result.json").write_text(json.dumps(details, indent=1))
+    print(f"{job.name:12} {result.verdict:8} {result.reason}", flush=True)
     return result
 
 
@@ -111,15 +112,14 @@ def run_jobs(
 ) -> list[Grade]:
     commit = our_commit()
 
-    def one(numbered: tuple[int, Job]) -> Grade:
-        instance, job = numbered
-        result = run_job(job, folder / job.name, instance, speedup, commit, pilot)
-        print(f"{job.name:12} {result.verdict:8} {result.reason}", flush=True)
-        return result
-
     folder.mkdir(parents=True)
-    with ThreadPoolExecutor(parallel) as pool:
-        results = list(pool.map(one, enumerate(jobs)))
+    # Processes, not threads: reading one flight's log would stall the others' fault timing.
+    with ProcessPoolExecutor(parallel) as pool:
+        flights = [
+            pool.submit(run_job, job, folder / job.name, i, speedup, commit, pilot)
+            for i, job in enumerate(jobs)
+        ]
+        results = [flight.result() for flight in flights]
     (folder / "summary.md").write_text(summary(jobs, results, commit))
     return results
 

@@ -13,7 +13,17 @@ from pathlib import Path
 from typing import Any
 
 from core.autopilot import GpsJump, RcLoss, RcSignal
-from core.grade import CruiseLimits, JumpCase, JumpLimits, RcLossCase, RcLossLimits
+from core.grade import (
+    CruiseLimits,
+    GpsLossCase,
+    GpsLossLimits,
+    JumpCase,
+    JumpLimits,
+    RcLossCase,
+    RcLossLimits,
+)
+
+Test = CruiseLimits | GpsLossCase | JumpCase | RcLossCase
 
 
 class ScenarioError(Exception):
@@ -27,8 +37,8 @@ class Scenario:
     requirements: tuple[str, ...]
     takeoff_height_m: float
     settle_s: float  # after the mode change, before anything is measured
-    test: CruiseLimits | JumpCase | RcLossCase
-    start_bearings_deg: tuple[float, ...] = ()  # a jump test flies once from each
+    test: Test
+    start_bearings_deg: tuple[float, ...] = ()  # a loiter test flies once from each
 
 
 def load_scenario(path: Path) -> Scenario:
@@ -39,14 +49,21 @@ def load_scenario(path: Path) -> Scenario:
             raise ScenarioError(f"needs one of {', '.join(f'[{kind}]' for kind in TESTS)}")
         test = TESTS[kinds[0]](data.pop(kinds[0]))
         bearings = tuple(data.pop("start_bearings_deg", ()))
-        if bool(bearings) != isinstance(test, JumpCase):
-            raise ScenarioError("start_bearings_deg goes with [gps_jump], and only there")
+        if bool(bearings) != isinstance(test, GpsLossCase | JumpCase):
+            raise ScenarioError("start_bearings_deg goes with a loiter test, and only there")
         requirements = tuple(data.pop("requirements", ()))
         if not requirements:
             raise ScenarioError("names no requirement")
         return Scenario(**data, requirements=requirements, test=test, start_bearings_deg=bearings)
     except (ScenarioError, TypeError, ValueError, OSError) as error:
         raise ScenarioError(f"{path}: {error}") from error
+
+
+def _gps_loss(table: dict[str, Any]) -> GpsLossCase:
+    limits = _exact(GpsLossLimits, table.pop("limits", {}))
+    if table.keys() != {"duration_s"}:
+        raise ScenarioError("[gps_loss] needs duration_s, and only that")
+    return GpsLossCase(table["duration_s"], limits)
 
 
 def _rc_loss(table: dict[str, Any]) -> RcLossCase:
@@ -72,8 +89,9 @@ def _exact[T](kind: type[T], table: dict[str, Any]) -> T:
     return kind(**table)
 
 
-TESTS: dict[str, Callable[[dict[str, Any]], CruiseLimits | JumpCase | RcLossCase]] = {
+TESTS: dict[str, Callable[[dict[str, Any]], Test]] = {
     "cruise": lambda table: _exact(CruiseLimits, table),
     "gps_jump": _jump,
+    "gps_loss": _gps_loss,
     "rc_loss": _rc_loss,
 }

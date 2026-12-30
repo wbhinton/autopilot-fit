@@ -4,20 +4,25 @@ from __future__ import annotations
 
 import math
 
-from core.autopilot import GPS_JUMP, RC_LOSS, Fault, GpsJump, RcSignal
+from core.autopilot import GPS_JUMP, GPS_LOSS, RC_LOSS, Fault, GpsJump, RcLoss, RcSignal
 
 METRES_PER_DEG = 111319.49  # ArduPilot's own scaling of latitude
 NORTH, EAST = "SIM_GPS1_GLTCH_X", "SIM_GPS1_GLTCH_Y"  # both in degrees
 RC_FAIL = "SIM_RC_FAIL"
+GPS_ENABLE = "SIM_GPS1_ENABLE"
 RC_FAIL_VALUES = {RcSignal.NO_PULSES: 1.0, RcSignal.LOW_THROTTLE: 2.0}
-FAULT_NAMES = {NORTH: GPS_JUMP, EAST: GPS_JUMP, RC_FAIL: RC_LOSS}  # not zero: the fault is on
+FAULT_NAMES = {NORTH: GPS_JUMP, EAST: GPS_JUMP, RC_FAIL: RC_LOSS, GPS_ENABLE: GPS_LOSS}
+# With any other value the fault is on.
+NORMAL = {NORTH: 0.0, EAST: 0.0, RC_FAIL: 0.0, GPS_ENABLE: 1.0}
 
 
 def fault_parameter(fault: Fault, lat_deg: float) -> tuple[str, float]:
-    """The one parameter, and its value, that makes this fault. Zero ends it."""
+    """The one parameter, and its value, that makes this fault. ``NORMAL`` ends it."""
     if isinstance(fault, GpsJump):
         return jump_parameter(fault, lat_deg)
-    return RC_FAIL, RC_FAIL_VALUES[fault.signal]
+    if isinstance(fault, RcLoss):
+        return RC_FAIL, RC_FAIL_VALUES[fault.signal]
+    return GPS_ENABLE, 0.0
 
 
 def jump_parameter(jump: GpsJump, lat_deg: float) -> tuple[str, float]:

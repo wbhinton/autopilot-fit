@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
-from core.autopilot import Autopilot, GpsJump, Mode, Recording, RigError
+from core.autopilot import Autopilot, Fault, GpsLoss, Mode, Recording, RigError
 from core.geometry import Circle, Plane, Point, fit_circle
 from core.grade import (
     BEFORE_S,
     CruiseLimits,
+    GpsLossCase,
     Grade,
     JumpCase,
     RcLossCase,
     bearing_off_deg,
     grade_cruise,
+    grade_gps_loss,
     grade_jump,
     grade_rc_loss,
 )
@@ -34,13 +36,14 @@ def fly(autopilot: Autopilot, scenario: Scenario, start_bearing_deg: float | Non
             _wait(autopilot, scenario.settle_s)
             autopilot.start_fault(loss)  # for good
             _wait(autopilot, rc_limits.watch_s + SPARE_S)
-        case JumpCase(jump=jump, duration_s=duration_s, limits=limits):
-            autopilot.set_mode(Mode.LOITER)
-            _wait(autopilot, scenario.settle_s)
-            if start_bearing_deg is not None:
-                _wait_for_bearing(autopilot, start_bearing_deg)
-            _jump(autopilot, jump, duration_s)
+        case JumpCase(jump=fault, duration_s=duration_s, limits=limits):
+            _loiter(autopilot, scenario.settle_s, start_bearing_deg)
+            _fault(autopilot, fault, duration_s)
             _wait(autopilot, limits.after_s + SPARE_S)
+        case GpsLossCase(duration_s=duration_s, limits=loss_limits):
+            _loiter(autopilot, scenario.settle_s, start_bearing_deg)
+            _fault(autopilot, GpsLoss(), duration_s)
+            _wait(autopilot, loss_limits.after_s + SPARE_S)
     return autopilot.finish()
 
 
@@ -50,6 +53,8 @@ def grade(recording: Recording, scenario: Scenario, start_bearing_deg: float | N
             return grade_cruise(recording, scenario.test)
         case RcLossCase():
             return grade_rc_loss(recording, scenario.test)
+        case GpsLossCase():
+            return grade_gps_loss(recording, scenario.test, start_bearing_deg)
         case JumpCase():
             return grade_jump(recording, scenario.test, start_bearing_deg)
 
@@ -58,11 +63,18 @@ def _wait(autopilot: Autopilot, seconds: float) -> None:
     autopilot.wait_until(autopilot.state().t_s + seconds)
 
 
-def _jump(autopilot: Autopilot, jump: GpsJump, duration_s: float) -> None:
+def _loiter(autopilot: Autopilot, settle_s: float, start_bearing_deg: float | None) -> None:
+    autopilot.set_mode(Mode.LOITER)
+    _wait(autopilot, settle_s)
+    if start_bearing_deg is not None:
+        _wait_for_bearing(autopilot, start_bearing_deg)
+
+
+def _fault(autopilot: Autopilot, fault: Fault, duration_s: float) -> None:
     start = autopilot.state().t_s
-    autopilot.start_fault(jump)
+    autopilot.start_fault(fault)
     autopilot.wait_until(start + duration_s)
-    autopilot.stop_fault(jump)
+    autopilot.stop_fault(fault)
 
 
 def _wait_for_bearing(autopilot: Autopilot, bearing_deg: float) -> None:

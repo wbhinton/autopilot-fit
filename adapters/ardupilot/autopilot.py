@@ -7,7 +7,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-from adapters.ardupilot.faults import fault_parameter
+from adapters.ardupilot.faults import NORMAL, fault_parameter
 from adapters.ardupilot.link import Link, connect, mavlink
 from adapters.ardupilot.modes import MODES
 from adapters.ardupilot.onboard_log import read_log
@@ -55,7 +55,7 @@ class ArduPlane:
 
     def stop_fault(self, fault: Fault) -> None:
         name, _ = fault_parameter(fault, HOME_LAT_DEG)
-        self._link.set_parameter(name, 0.0)
+        self._link.set_parameter(name, NORMAL[name])
 
     def finish(self) -> Recording:
         self.close()

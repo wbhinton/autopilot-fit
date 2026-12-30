@@ -48,8 +48,13 @@ class RcLoss:
     signal: RcSignal
 
 
-Fault = GpsJump | RcLoss
-GPS_JUMP, RC_LOSS = "gps-jump", "rc-loss"  # their names in a recording
+@dataclass(frozen=True, slots=True)
+class GpsLoss:
+    """The GPS receiver has no fix while the fault is on."""
+
+
+Fault = GpsJump | GpsLoss | RcLoss
+GPS_JUMP, GPS_LOSS, RC_LOSS = "gps-jump", "gps-loss", "rc-loss"  # their names in a recording
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +100,14 @@ class Event:
 
 
 @dataclass(frozen=True, slots=True)
+class Flag:
+    """A state that begins at ``t_s``."""
+
+    t_s: float
+    on: bool
+
+
+@dataclass(frozen=True, slots=True)
 class FaultInterval:
     name: str
     start_s: float
@@ -113,7 +126,8 @@ class Recording:
     return_timeout_s: float  # configured: RC loss before the return home
     truth: tuple[Truth, ...]
     true_airspeed: tuple[Airspeed, ...]
-    raw_gps: tuple[Position, ...]  # what the GPS receiver told the autopilot
+    raw_gps: tuple[Position, ...]  # the receiver's fixes; none while it has no fix
+    gps_in_use: tuple[Flag, ...]  # changes in whether the estimator says it uses GPS
     estimate: tuple[Position, ...]  # where the autopilot believes it is
     modes: tuple[Event, ...]  # a ``Mode`` value, or the autopilot's own name
     messages: tuple[Event, ...]

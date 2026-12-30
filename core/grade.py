@@ -22,9 +22,11 @@ from collections.abc import Iterable, Sequence
 from dataclasses import astuple, dataclass, field
 from enum import StrEnum
 from itertools import pairwise
+from typing import NamedTuple
 
 from core.autopilot import (
     GPS_JUMP,
+    GPS_LOSS,
     RC_LOSS,
     GpsJump,
     LinkSilentError,
@@ -35,7 +37,7 @@ from core.autopilot import (
     RigError,
     Truth,
 )
-from core.geometry import Plane, Point, fit_circle
+from core.geometry import Circle, Plane, Point, fit_circle
 
 
 class Verdict(StrEnum):
@@ -121,6 +123,26 @@ class RcLossCase:
     limits: RcLossLimits
 
 
+@dataclass(frozen=True, slots=True)
+class GpsLossLimits:
+    """TC-201 (D-021)."""
+
+    noticed_s: float  # from the loss until the estimator says it does without GPS
+    regained_s: float  # from the return until it uses GPS again, for good
+    distance_m: float
+    back_within_m: float
+    back_s: float  # from the return until it stays that close to the circle
+    bank_margin_deg: float  # over the configured roll limit
+    floor_m: float
+    after_s: float  # graded this long past the return
+
+
+@dataclass(frozen=True, slots=True)
+class GpsLossCase:
+    duration_s: float
+    limits: GpsLossLimits
+
+
 # What makes a run a test at all.
 MAX_GAP_S = 0.5  # in truth, and MAX_GPS_GAP_S in the raw GPS
 MAX_GPS_GAP_S = 1.0
@@ -128,10 +150,11 @@ FAULT_TIMING_S = 0.2  # SYS-FLT-001
 GPS_LAG_S = 0.5  # the receiver takes this long to follow a change
 EDGE_S = 0.1  # a fix stamped this close to a change can show either position
 GPS_TOLERANCE_M = 10.0  # raw GPS against truth, with or without the jump
-BEFORE_S = 30.0  # of steady loiter before the jump: a little over one lap
+BEFORE_S = 30.0  # of steady loiter before the fault: a little over one lap
 STEADY_M = 5.0  # truth this close to one circle is a steady loiter
 START_TOLERANCE_DEG = 15.0  # around the wanted starting point
-MIN_ARC = 0.9  # of a lap, seen before the jump
+MIN_ARC = 0.9  # of a lap, seen before the fault
+GPS_SWITCH_S = 1.0  # the receiver takes this long to lose or regain its fix
 CRUISE_S = 10.0  # in cruise before the RC loss
 MIN_AWAY = 2.0  # arrival radii from home at the RC loss, or there is no way home to fly
 
@@ -155,22 +178,9 @@ def grade_jump(
         return broken
     limits = case.limits
     try:
-        start, end = _fault_times(recording, case)
-        plane = Plane(recording.truth[0].lat_deg, recording.truth[0].lon_deg)
-        _need_mode(recording, Mode.LOITER, start - BEFORE_S, start)
-        _need_no_gaps("truth", recording.truth, start - BEFORE_S, start, MAX_GAP_S)
-        before = [_point(plane, t) for t in _between(recording.truth, start - BEFORE_S, start)]
-        circle = fit_circle(before)
-        if circle is None or max(map(circle.distance, before)) > STEADY_M:
-            raise _InvalidError("not in a steady loiter before the jump")
-        lap = sum(math.dist(a, b) for a, b in pairwise(before)) / (math.tau * circle.radius_m)
-        if lap < MIN_ARC:
-            raise _InvalidError(f"only {lap:.1f} of a lap before the jump")
-        bearing = circle.bearing_deg(before[-1])
-        if start_bearing_deg is not None and (
-            abs(bearing_off_deg(bearing, start_bearing_deg)) > START_TOLERANCE_DEG
-        ):
-            raise _InvalidError(f"started at {bearing:.0f} deg, not {start_bearing_deg:.0f} deg")
+        start, end = _fault_times(recording, GPS_JUMP, case.duration_s)
+        loiter = _steady_loiter(recording, start, start_bearing_deg)
+        plane, circle = loiter.plane, loiter.circle
         _need_jump(recording, plane, case.jump, start, end)
     except _InvalidError as error:
         return Grade(Verdict.INVALID, str(error))
@@ -185,15 +195,58 @@ def grade_jump(
         ),
         *_envelope(recording, start, stop, limits.bank_margin_deg, limits.floor_m),
     ]
-    facts = {
-        "circle radius, m": circle.radius_m,
-        "bearing from the centre at the jump, deg": bearing,
-        "peak bank before the jump, deg": max(
-            abs(t.roll_deg) for t in _between(recording.truth, start - BEFORE_S, start)
-        ),
+    facts = loiter.facts | {
         "largest estimate error, m": _largest_error(recording, plane, start, stop),
     }
     return _judge(recording, checks, facts, start, stop)
+
+
+def grade_gps_loss(
+    recording: Recording, case: GpsLossCase, start_bearing_deg: float | None = None
+) -> Grade:
+    """TC-201: no GPS fix for a while in a loiter."""
+    if (broken := _unusable(recording)) is not None:
+        return broken
+    limits = case.limits
+    try:
+        start, end = _fault_times(recording, GPS_LOSS, case.duration_s)
+        loiter = _steady_loiter(recording, start, start_bearing_deg)
+        if _between(recording.raw_gps, start + GPS_SWITCH_S, end):
+            raise _InvalidError("the receiver still had a fix during the loss")
+        recorded_until = recording.truth[-1].t_s
+        if recorded_until > end + GPS_SWITCH_S and not _between(
+            recording.raw_gps, end, end + GPS_SWITCH_S
+        ):
+            raise _InvalidError("the receiver did not regain its fix")
+        if [f.on for f in recording.gps_in_use if f.t_s <= start][-1:] != [True]:
+            raise _InvalidError("the estimator did not use GPS before the loss")
+    except _InvalidError as error:
+        return Grade(Verdict.INVALID, str(error))
+
+    stop = end + limits.after_s
+    changes = [f for f in recording.gps_in_use if start < f.t_s <= stop]
+    noticed = min((f.t_s - start for f in changes if not f.on), default=math.inf)
+    regained = changes[-1].t_s - end if changes and changes[-1].on else math.inf
+    track = [
+        (t.t_s - end, loiter.circle.distance(_point(loiter.plane, t)))
+        for t in _between(recording.truth, start, stop)
+    ]
+    back = max((t for t, off in track if t >= 0 and off > limits.back_within_m), default=0.0)
+    checks = [
+        Check.at_most("GPS loss noticed after, s", noticed, limits.noticed_s),
+        Check.at_most("GPS used again after, s", regained, limits.regained_s),
+        Check.at_most(
+            "furthest from the circle, m",
+            max((off for _, off in track), default=math.inf),
+            limits.distance_m,
+        ),
+        Check.at_most("back on the circle after, s", back, limits.back_s),
+        *_envelope(recording, start, stop, limits.bank_margin_deg, limits.floor_m),
+    ]
+    facts = loiter.facts | {
+        "largest estimate error, m": _largest_error(recording, loiter.plane, start, stop),
+    }
+    return _judge(recording, checks, facts, start, stop, gps_from=end + GPS_SWITCH_S)
 
 
 def grade_rc_loss(recording: Recording, case: RcLossCase) -> Grade:
@@ -307,6 +360,7 @@ def _judge(
     facts: dict[str, float],
     start: float,
     stop: float,
+    gps_from: float | None = None,
 ) -> Grade:
     failed = [c.name for c in checks if not c.passed]
     if failed:
@@ -314,7 +368,7 @@ def _judge(
     try:
         _need_no_gaps("truth", recording.truth, start, stop, MAX_GAP_S)
         _need_no_gaps("airspeed", recording.true_airspeed, start, stop, MAX_GAP_S)
-        _need_no_gaps("raw GPS", recording.raw_gps, start, stop, MAX_GPS_GAP_S)
+        _need_no_gaps("raw GPS", recording.raw_gps, gps_from or start, stop, MAX_GPS_GAP_S)
     except _InvalidError as error:
         return Grade(Verdict.INVALID, str(error), tuple(checks), facts)
     return Grade(Verdict.PASS, "", tuple(checks), facts)
@@ -351,18 +405,50 @@ def _point(plane: Plane, sample: Truth | Position) -> Point:
     return plane.point(sample.lat_deg, sample.lon_deg)
 
 
-def _fault_times(recording: Recording, case: JumpCase) -> tuple[float, float]:
+def _fault_times(recording: Recording, name: str, duration_s: float) -> tuple[float, float]:
     if len(recording.faults) != 1:
         raise _InvalidError(f"{len(recording.faults)} faults were injected, not one")
     fault = recording.faults[0]
-    if fault.name != GPS_JUMP:
-        raise _InvalidError(f"the fault was {fault.name}")
+    if fault.name != name:
+        raise _InvalidError(f"the fault was {fault.name}, not {name}")
     if fault.end_s is None:
-        raise _InvalidError("the jump never ended")
+        raise _InvalidError("the fault never ended")
     lasted = fault.end_s - fault.start_s
-    if abs(lasted - case.duration_s) > FAULT_TIMING_S:
-        raise _InvalidError(f"the jump lasted {lasted:.2f} s, not {case.duration_s:.0f} s")
+    if abs(lasted - duration_s) > FAULT_TIMING_S:
+        raise _InvalidError(f"the fault lasted {lasted:.2f} s, not {duration_s:.0f} s")
     return fault.start_s, fault.end_s
+
+
+class _Loiter(NamedTuple):
+    plane: Plane
+    circle: Circle
+    facts: dict[str, float]
+
+
+def _steady_loiter(recording: Recording, start: float, start_bearing_deg: float | None) -> _Loiter:
+    """The circle flown before a fault, which must be a real one, started where asked."""
+    plane = Plane(recording.truth[0].lat_deg, recording.truth[0].lon_deg)
+    _need_mode(recording, Mode.LOITER, start - BEFORE_S, start)
+    _need_no_gaps("truth", recording.truth, start - BEFORE_S, start, MAX_GAP_S)
+    truth = _between(recording.truth, start - BEFORE_S, start)
+    points = [_point(plane, t) for t in truth]
+    circle = fit_circle(points)
+    if circle is None or max(map(circle.distance, points)) > STEADY_M:
+        raise _InvalidError("not in a steady loiter before the fault")
+    lap = sum(math.dist(a, b) for a, b in pairwise(points)) / (math.tau * circle.radius_m)
+    if lap < MIN_ARC:
+        raise _InvalidError(f"only {lap:.1f} of a lap before the fault")
+    bearing = circle.bearing_deg(points[-1])
+    if start_bearing_deg is not None and (
+        abs(bearing_off_deg(bearing, start_bearing_deg)) > START_TOLERANCE_DEG
+    ):
+        raise _InvalidError(f"started at {bearing:.0f} deg, not {start_bearing_deg:.0f} deg")
+    facts = {
+        "circle radius, m": circle.radius_m,
+        "bearing from the centre at the fault, deg": bearing,
+        "peak bank before the fault, deg": max(abs(t.roll_deg) for t in truth),
+    }
+    return _Loiter(plane, circle, facts)
 
 
 def _need_mode(recording: Recording, mode: Mode, start: float, stop: float) -> None:

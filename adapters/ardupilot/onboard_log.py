@@ -8,12 +8,13 @@ from typing import Any
 
 from pymavlink import DFReader
 
-from adapters.ardupilot.faults import FAULT_NAMES
+from adapters.ardupilot.faults import FAULT_NAMES, NORMAL
 from adapters.ardupilot.modes import mode_name
 from core.autopilot import (
     Airspeed,
     Event,
     FaultInterval,
+    Flag,
     Position,
     Recording,
     RigError,
@@ -22,7 +23,9 @@ from core.autopilot import (
 
 RC_FAILSAFE_MESSAGE = "Throttle failsafe on"  # sent for missing pulses too
 CONFIGURED = ("ROLL_LIMIT_DEG", "AIRSPEED_MIN", "RC_FS_TIMEOUT", "FS_LONG_TIMEOUT")
-TYPES = ("SIM", "SIM2", "GPS", "POS", "MODE", "MSG", "PARM", "VER")
+FIX_3D = 3  # GPS.Status
+USING_GPS = 1 << 13  # in XKF4.SS, nav_filter_status
+TYPES = ("SIM", "SIM2", "GPS", "XKF4", "POS", "MODE", "MSG", "PARM", "VER")
 
 
 def read_log(path: Path) -> Recording:
@@ -44,12 +47,13 @@ def to_recording(messages: Iterable[Any]) -> Recording:
     truth: list[Truth] = []
     airspeed: list[Airspeed] = []
     raw_gps: list[Position] = []
+    gps_in_use: list[Flag] = []
     estimate: list[Position] = []
     modes: list[Event] = []
     texts: list[Event] = []
     faults: list[FaultInterval] = []
     ground_m: float | None = None
-    values = dict.fromkeys(FAULT_NAMES, 0.0)
+    values = dict(NORMAL)
     started: dict[str, float] = {}
 
     for m in messages:
@@ -61,8 +65,12 @@ def to_recording(messages: Iterable[Any]) -> Recording:
                 truth.append(Truth(t, m.Lat, m.Lng, height, m.Roll, m.Pitch, m.Yaw))
             case "SIM2":
                 airspeed.append(Airspeed(t, m.As))
-            case "GPS" if m.I == 0:
+            case "GPS" if m.I == 0 and m.Status >= FIX_3D:
                 raw_gps.append(Position(t, m.Lat, m.Lng))
+            case "XKF4" if m.C == m.PI:  # the estimator core in charge
+                using = bool(int(m.SS) & USING_GPS)
+                if not gps_in_use or gps_in_use[-1].on != using:
+                    gps_in_use.append(Flag(t, using))
             case "POS":
                 estimate.append(Position(t, m.Lat, m.Lng))
             case "MODE":
@@ -75,7 +83,7 @@ def to_recording(messages: Iterable[Any]) -> Recording:
                 parameters.setdefault(m.Name, m.Value)
                 if (fault := FAULT_NAMES.get(m.Name)) is not None:
                     values[m.Name] = m.Value
-                    on = any(v for n, v in values.items() if FAULT_NAMES[n] == fault)
+                    on = any(v != NORMAL[n] for n, v in values.items() if FAULT_NAMES[n] == fault)
                     if on:
                         started.setdefault(fault, t)
                     elif fault in started:
@@ -96,6 +104,7 @@ def to_recording(messages: Iterable[Any]) -> Recording:
         truth=tuple(truth),
         true_airspeed=tuple(airspeed),
         raw_gps=tuple(raw_gps),
+        gps_in_use=tuple(gps_in_use),
         estimate=tuple(estimate),
         modes=tuple(modes),
         messages=tuple(texts),

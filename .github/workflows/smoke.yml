@@ -44,7 +44,7 @@ jobs:
           cache: true
       - run: pixi run check
       - run: pixi run fetch-sitl
-      - run: pixi run fly --smoke --jobs 5
+      - run: pixi run fly --smoke --jobs 6
       - name: Show the summary
         if: always()
         run: cat runs/*/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "no summary"

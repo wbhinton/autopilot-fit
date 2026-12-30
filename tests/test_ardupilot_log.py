@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
-from adapters.ardupilot.faults import EAST, NORTH, RC_FAIL, fault_parameter, jump_parameter
+from adapters.ardupilot.faults import EAST, NORMAL, NORTH, RC_FAIL, fault_parameter, jump_parameter
 from adapters.ardupilot.onboard_log import to_recording
-from core.autopilot import FaultInterval, GpsJump, Mode, RcLoss, RcSignal, RigError
+from core.autopilot import FaultInterval, Flag, GpsJump, GpsLoss, Mode, RcLoss, RcSignal, RigError
 
 
 def row(kind: str, t: float, **fields: Any) -> SimpleNamespace:
@@ -28,8 +28,8 @@ FLIGHT = [
     row("MODE", 0, ModeNum=12),
     sim(0, 584.0),
     row("SIM2", 0, As=22.0),
-    row("GPS", 0, I=0, Lat=1.0, Lng=2.0),
-    row("GPS", 0, I=1, Lat=9.0, Lng=9.0),
+    row("GPS", 0, I=0, Status=6, Lat=1.0, Lng=2.0),
+    row("GPS", 0, I=1, Status=6, Lat=9.0, Lng=9.0),
     row("POS", 0, Lat=1.0, Lng=2.0),
     sim(1, 684.0),
 ]
@@ -88,3 +88,23 @@ def test_rc_loss_and_its_failsafe_report() -> None:
     assert recording.rc_failsafes_s == (20.2,)
     assert recording.modes[-1].text == Mode.RETURN
     assert (recording.rc_timeout_s, recording.return_timeout_s) == (1, 5)
+
+
+def test_gps_loss_is_missing_fixes_and_an_estimator_without_gps() -> None:
+    name, value = fault_parameter(GpsLoss(), 0)
+    using, core_1 = 1 << 13, {"C": 1, "PI": 0}
+    rows = [
+        row("XKF4", 10, C=0, PI=0, SS=using),
+        row("PARM", 20, Name=name, Value=value),
+        row("GPS", 21, I=0, Status=1, Lat=1.0, Lng=2.0),
+        row("XKF4", 23, SS=0, **core_1),  # not the core in charge
+        row("XKF4", 24, C=0, PI=0, SS=0),
+        row("XKF4", 25, C=0, PI=0, SS=0),
+        row("PARM", 50, Name=name, Value=NORMAL[name]),
+        row("GPS", 51, I=0, Status=3, Lat=1.0, Lng=2.0),
+        row("XKF4", 52, C=0, PI=0, SS=using),
+    ]
+    recording = to_recording([*FLIGHT, *rows])
+    assert recording.faults == (FaultInterval("gps-loss", 20, 50),)
+    assert [p.t_s for p in recording.raw_gps] == [0, 51]
+    assert recording.gps_in_use == (Flag(10, True), Flag(24, False), Flag(52, True))
