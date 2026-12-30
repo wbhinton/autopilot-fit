@@ -2,7 +2,7 @@
 
 Automated fault injection tests for fixed-wing autopilots over MAVLink. It flies ArduPilot (PX4 later) in simulation, injects a fault such as GPS loss, and grades the failsafe response against written limits. A ROS 2 node will make the runs visible and recordable.
 
-**Status (30 Dec 2026):** the environment and the pinned simulator are set up. There are draft requirements and decisions; nothing flies yet.
+**Status (30 Dec 2026):** the environment and the pinned simulator are set up. There are draft requirements and decisions; trial flights have calibrated the first fault test (TC-202), but there is no test runner or grader yet.
 
 It is the sister project of [INAV-FIT](https://github.com/wbhinton/INAV-FIT), which does this for INAV with a real flight controller in the loop. This one needs no hardware.
 
@@ -36,6 +36,7 @@ pixi run check        # format check, lint, type check and tests
 
 - [Requirements, test cases and roadmap](docs/requirements.md) (draft)
 - [What ArduPilot's autotest already covers](docs/autotest-coverage.md)
+- [Trial flights: a GPS jump in a loiter](docs/spikes/2026-12-30-gps-jump.md)
 - [Decision log](docs/decisions.md)
 
 ## License

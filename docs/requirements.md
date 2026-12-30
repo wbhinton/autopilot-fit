@@ -41,9 +41,10 @@ Verification: T test, D demonstration, I inspection.
 | ID | Requirement | From | By | Where |
 | --- | --- | --- | --- | --- |
 | SYS-LNK-001 | Arm, change mode, upload a mission and read it back over MAVLink | STK-001 | T | TC-001 |
-| SYS-LNK-002 | Stamp every received message with one monotonic host clock, and end a run as INVALID when the link is silent for 2 s (guess) | STK-003 | T | TC-000 |
+| SYS-LNK-002 | End a run as INVALID when the link is silent for 2 s (guess) on the monotonic host clock | STK-003 | T | TC-000 |
 | SYS-LNK-003 | Keep autopilot-specific code inside its adapter; `core/` imports neither MAVLink nor ROS | STK-006 | T | Unit test on imports |
-| SYS-FLT-001 | Start and end a fault at a scripted time after the aircraft is established, within 0.2 s (guess) | STK-002 | T | TC-202 |
+| SYS-LNK-004 | Put truth, the autopilot's view and fault times on one simulation clock, and grade on that clock only (D-014) | STK-003 | T | TC-202 at two simulator speeds |
+| SYS-FLT-001 | Start and end a fault at a scripted time after the aircraft is established, within 0.2 s (guess) of simulation time | STK-002 | T | TC-202 |
 | SYS-FLT-002 | Inject faults through the simulator's own interfaces, and leave truth untouched | STK-002 | T | TC-202 |
 | SYS-SCN-001 | Start every run from the same position, weather and autopilot parameters | STK-005 | T | TC-000 |
 | SYS-SCN-002 | Run a suite unattended, and go on after a failed run | STK-001 | D | Suite run |
@@ -65,7 +66,7 @@ Verification: T test, D demonstration, I inspection.
 | TC-001 | Four-waypoint mission | Mission read back unchanged; every waypoint reached in order; stays above 30 m |
 | TC-101 | RC link lost in cruise | Failsafe reported within the configured time plus 0.5 s (guess); turns home and arrives; bank limit kept |
 | TC-201 | GPS lost for 30 s in a loiter | Loss reported; stays above 30 m and above stall speed; back in the loiter within 30 s of GPS returning (guess) |
-| TC-202 | GPS position jumps 50 m sideways for 5 s in a loiter, then jumps back. **The first graded fault (D-007)** | From the jump to 30 s after it ends: bank within the configured roll limit plus 10 deg (guess), true distance from the loiter circle under 60 m (guess), above 30 m and above stall speed. INVALID unless the autopilot's raw GPS message shows the jump |
+| TC-202 | GPS position jumps 50 m east in a loiter, then jumps back: (a) after 5 s, (b) after 15 s. Each is flown from four starting points, 90 deg apart on the circle (D-012). **The first graded fault (D-007)** | From the jump to 30 s after it ends: bank within the configured roll limit plus 10 deg (55 deg, D-013), true distance from the loiter circle under 25 m for (a) and 60 m for (b), above 30 m and above stall speed. INVALID unless the autopilot's raw GPS message shows the jump |
 
 IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 5xx actuators, 6xx power.
 
@@ -85,7 +86,8 @@ IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 
 - Q3. Answered 29 Dec 2026: autotest already covers GPS loss well and RC loss partly ([coverage](autotest-coverage.md)). The first graded fault is therefore a GPS position jump (TC-202, D-007).
 - Q4. Answered 30 Dec 2026: pymavlink (D-009).
 - Q5. Can PX4's simulator make the GPS position jump? If not, phase 4 uses TC-201.
-- Q6. Which roll limit do we fly with? The stock `plane.parm` sets 65 deg, so TC-202's limit plus 10 deg would allow 75 deg of bank.
+- Q6. Answered 30 Dec 2026: 45 deg (D-013).
+- Q7. Can PX4 put truth and its own view on one simulation clock, as ArduPilot's onboard log does (SYS-LNK-004)?
 
 ## Risks
 
