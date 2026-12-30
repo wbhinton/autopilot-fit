@@ -12,7 +12,7 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
 
-from core.autopilot import GpsJump, RcLoss, RcSignal, Waypoint
+from core.autopilot import CALM, GpsJump, RcLoss, RcSignal, Waypoint, Wind
 from core.grade import (
     CruiseLimits,
     GpsLossCase,
@@ -41,6 +41,7 @@ class Scenario:
     settle_s: float  # after the mode change, before anything is measured
     test: Test
     start_bearings_deg: tuple[float, ...] = ()  # a loiter test flies once from each
+    wind: Wind = CALM  # from the takeoff on
 
 
 def load_scenario(path: Path) -> Scenario:
@@ -53,19 +54,26 @@ def load_scenario(path: Path) -> Scenario:
         bearings = tuple(data.pop("start_bearings_deg", ()))
         if bool(bearings) != isinstance(test, GpsLossCase | JumpCase):
             raise ScenarioError("start_bearings_deg goes with a loiter test, and only there")
+        wind = _exact(Wind, data.pop("wind")) if "wind" in data else CALM
         requirements = tuple(data.pop("requirements", ()))
         if not requirements:
             raise ScenarioError("names no requirement")
-        return Scenario(**data, requirements=requirements, test=test, start_bearings_deg=bearings)
+        return Scenario(
+            **data,
+            requirements=requirements,
+            test=test,
+            start_bearings_deg=bearings,
+            wind=wind,
+        )
     except (ScenarioError, TypeError, ValueError, OSError) as error:
         raise ScenarioError(f"{path}: {error}") from error
 
 
 def _gps_loss(table: dict[str, Any]) -> GpsLossCase:
     limits = _exact(GpsLossLimits, table.pop("limits", {}))
-    if table.keys() != {"duration_s"}:
-        raise ScenarioError("[gps_loss] needs duration_s, and only that")
-    return GpsLossCase(table["duration_s"], limits)
+    shift = table.pop("wind_at_loss", None)
+    wind = None if shift is None else _exact(Wind, shift)
+    return GpsLossCase(**table, limits=limits, wind_at_loss=wind)
 
 
 def _mission(table: dict[str, Any]) -> MissionCase:
@@ -85,10 +93,10 @@ def _rc_loss(table: dict[str, Any]) -> RcLossCase:
 
 def _jump(table: dict[str, Any]) -> JumpCase:
     limits = _exact(JumpLimits, table.pop("limits", {}))
-    duration_s = table.pop("duration_s", None)
-    if duration_s is None:
-        raise ScenarioError("[gps_jump] needs duration_s")
-    return JumpCase(GpsJump(**table), duration_s, limits)
+    if not table:
+        raise ScenarioError("[gps_jump] is missing")
+    jump = GpsJump(table.pop("north_m", 0.0), table.pop("east_m", 0.0))
+    return JumpCase(**table, jump=jump, limits=limits)
 
 
 def _exact[T](kind: type[T], table: dict[str, Any]) -> T:

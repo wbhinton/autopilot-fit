@@ -10,7 +10,7 @@ from typing import Self
 
 import pytest
 
-from core.autopilot import Fault, LinkSilentError, Mode, Recording, State, Waypoint
+from core.autopilot import Fault, LinkSilentError, Mode, Recording, State, Waypoint, Wind
 from core.grade import Check, Grade, Verdict
 from core.scenario import ScenarioError, load_scenario
 from runner.run import exit_code, plan, run_job, run_jobs
@@ -57,6 +57,10 @@ class FakePilot:
 
     def upload_mission(self, waypoints: Sequence[Waypoint]) -> None: ...
 
+    def set_wind(self, wind: Wind) -> None: ...
+
+    def set_loiter_radius(self, radius_m: float) -> None: ...
+
     def set_mode(self, mode: Mode) -> None: ...
 
     def start_fault(self, fault: Fault) -> None:
@@ -102,7 +106,7 @@ def test_exit_codes() -> None:
 
 def test_all_scenarios() -> None:
     names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")))]
-    assert len(names) == 13
+    assert len(names) == 15
     assert names[0] == "TC-000"
 
 
@@ -113,7 +117,9 @@ def test_smoke_flies_each_scenario_once() -> None:
         "TC-001",
         "TC-101a",
         "TC-101b",
-        "TC-201-000",
+        "TC-201a-000",
+        "TC-201b-000",
+        "TC-201c-000",
         "TC-202a-000",
         "TC-202b-000",
     ]

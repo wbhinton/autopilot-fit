@@ -16,7 +16,7 @@ START, END, STOP = 40.0, 70.0, 131.0
 
 
 def _case() -> GpsLossCase:
-    test = load_scenario(SCENARIOS / "tc-201.toml").test
+    test = load_scenario(SCENARIOS / "tc-201a.toml").test
     assert isinstance(test, GpsLossCase)
     return test
 

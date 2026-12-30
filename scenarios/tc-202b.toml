@@ -9,6 +9,8 @@ settle_s = 40
 start_bearings_deg = [0, 90, 180, 270]  # from the centre of the circle; one flight each
 
 [gps_jump]
+loiter_radius_m = 80    # flown at 97 m
+before_s = 30           # a little over one lap
 east_m = 50
 duration_s = 15
 

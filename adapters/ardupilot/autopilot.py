@@ -14,7 +14,7 @@ from adapters.ardupilot.mission import to_items, to_waypoint
 from adapters.ardupilot.modes import MODES
 from adapters.ardupilot.onboard_log import read_log
 from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
-from core.autopilot import Fault, Mode, Recording, State, Waypoint
+from core.autopilot import Fault, Mode, Recording, State, Waypoint, Wind
 
 READY_TIMEOUT_S = 90.0  # the estimator needs about 25 s after a start
 TAKEOFF_TIMEOUT_S = 120.0
@@ -48,9 +48,22 @@ class ArduPlane:
         self._link.upload_mission(to_items(waypoints))
         self._mission = tuple(map(to_waypoint, self._link.download_mission()[1:]))
 
+    def set_wind(self, wind: Wind) -> None:
+        self._wait_for_start()
+        self._link.set_parameter("SIM_WIND_DIR", wind.from_deg)
+        self._link.set_parameter("SIM_WIND_SPD", wind.speed_ms)
+        self._link.set_parameter("SIM_WIND_TURB", wind.turbulence_ms)
+
+    def set_loiter_radius(self, radius_m: float) -> None:
+        self._wait_for_start()
+        self._link.set_parameter("WP_LOITER_RAD", radius_m)
+
     def _wait_for_start(self) -> None:
         """During its start-up ArduPlane drops things it has accepted."""
-        self._link.wait_for(lambda: self._link.ready_to_arm, "readiness to arm", READY_TIMEOUT_S)
+        if not self.state().armed:
+            self._link.wait_for(
+                lambda: self._link.ready_to_arm, "readiness to arm", READY_TIMEOUT_S
+            )
 
     def takeoff(self, height_m: float) -> None:
         self._wait_for_start()

@@ -71,10 +71,13 @@ BAD = {
     "never returned": (replace(GOOD, modes=GOOD.modes[:2]), ["return home begun after"]),
     "flew on": (
         run([(0, 0), (LOSS, 800), (LOSS + 91, 2800)]),
-        ["home after", "furthest from home once there"],
+        ["home after", "furthest from home after 60 s"],
     ),
-    "slow way home": (run([(0, 0), (LOSS, 800), (LOSS + 70, 97), (131, 97)]), ["home after"]),
-    "left home again": (run([*HOME[:4], (131, 300)]), ["furthest from home once there"]),
+    "slow way home": (
+        run([(0, 0), (LOSS, 800), (LOSS + 70, 97), (131, 97)]),
+        ["home after", "furthest from home after 60 s"],
+    ),
+    "left home again": (run([*HOME[:4], (131, 300)]), ["furthest from home after 60 s"]),
     "bank": (every(lambda t: replace(t, roll_deg=-56)), ["peak bank"]),
     "height": (every(lambda t: replace(t, height_m=29)), ["lowest height"]),
 }

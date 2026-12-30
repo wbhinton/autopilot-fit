@@ -37,6 +37,7 @@ from core.autopilot import (
     RigError,
     Truth,
     Waypoint,
+    Wind,
 )
 from core.geometry import Circle, Plane, Point, fit_circle
 
@@ -91,6 +92,8 @@ class JumpLimits:
 class JumpCase:
     """TC-202: the jump, how long it lasts, and the limits."""
 
+    loiter_radius_m: float  # as set in the autopilot; the circle flown is a little wider
+    before_s: float  # of steady loiter before the jump: about a lap, or more
     jump: GpsJump
     duration_s: float
     limits: JumpLimits
@@ -113,7 +116,7 @@ class RcLossLimits:
     report_margin_s: float  # over the configured RC timeout
     return_margin_s: float  # over the configured time to the return home
     arrive_s: float
-    arrive_radius_m: float  # around home; once inside, it must stay
+    arrive_radius_m: float  # around home; from arrive_s on it must be inside
     bank_margin_deg: float  # over the configured roll limit
     floor_m: float
     watch_s: float
@@ -141,8 +144,11 @@ class GpsLossLimits:
 
 @dataclass(frozen=True, slots=True)
 class GpsLossCase:
+    loiter_radius_m: float
+    before_s: float
     duration_s: float
     limits: GpsLossLimits
+    wind_at_loss: Wind | None = None  # the wind changes to this when the GPS is lost
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,7 +176,6 @@ FAULT_TIMING_S = 0.2  # SYS-FLT-001
 GPS_LAG_S = 0.5  # the receiver takes this long to follow a change
 EDGE_S = 0.1  # a fix stamped this close to a change can show either position
 GPS_TOLERANCE_M = 10.0  # raw GPS against truth, with or without the jump
-BEFORE_S = 30.0  # of steady loiter before the fault: a little over one lap
 STEADY_M = 5.0  # truth this close to one circle is a steady loiter
 START_TOLERANCE_DEG = 15.0  # around the wanted starting point
 MIN_ARC = 0.9  # of a lap, seen before the fault
@@ -199,9 +204,9 @@ def grade_jump(
     limits = case.limits
     try:
         start, end = _fault_times(recording, GPS_JUMP, case.duration_s)
-        loiter = _steady_loiter(recording, start, start_bearing_deg)
+        loiter = _steady_loiter(recording, start, case.before_s, start_bearing_deg)
         plane, circle = loiter.plane, loiter.circle
-        _need_jump(recording, plane, case.jump, start, end)
+        _need_jump(recording, plane, case, start, end)
     except _InvalidError as error:
         return Grade(Verdict.INVALID, str(error))
 
@@ -230,7 +235,7 @@ def grade_gps_loss(
     limits = case.limits
     try:
         start, end = _fault_times(recording, GPS_LOSS, case.duration_s)
-        loiter = _steady_loiter(recording, start, start_bearing_deg)
+        loiter = _steady_loiter(recording, start, case.before_s, start_bearing_deg)
         if _between(recording.raw_gps, start + GPS_SWITCH_S, end):
             raise _InvalidError("the receiver still had a fix during the loss")
         recorded_until = recording.truth[-1].t_s
@@ -312,8 +317,8 @@ def grade_rc_loss(recording: Recording, case: RcLossCase) -> Grade:
         ),
         Check.at_most("home after, s", arrived, limits.arrive_s),
         Check.at_most(
-            "furthest from home once there, m",
-            max((away for t, away in track if t >= arrived), default=math.inf),
+            f"furthest from home after {limits.arrive_s:.0f} s, m",
+            max((away for t, away in track if t >= limits.arrive_s), default=math.inf),
             limits.arrive_radius_m,
         ),
         *_envelope(recording, start, stop, limits.bank_margin_deg, limits.floor_m),
@@ -514,12 +519,14 @@ class _Loiter(NamedTuple):
     facts: dict[str, float]
 
 
-def _steady_loiter(recording: Recording, start: float, start_bearing_deg: float | None) -> _Loiter:
+def _steady_loiter(
+    recording: Recording, start: float, before_s: float, start_bearing_deg: float | None
+) -> _Loiter:
     """The circle flown before a fault, which must be a real one, started where asked."""
     plane = Plane(recording.truth[0].lat_deg, recording.truth[0].lon_deg)
-    _need_mode(recording, Mode.LOITER, start - BEFORE_S, start)
-    _need_no_gaps("truth", recording.truth, start - BEFORE_S, start, MAX_GAP_S)
-    truth = _between(recording.truth, start - BEFORE_S, start)
+    _need_mode(recording, Mode.LOITER, start - before_s, start)
+    _need_no_gaps("truth", recording.truth, start - before_s, start, MAX_GAP_S)
+    truth = _between(recording.truth, start - before_s, start)
     points = [_point(plane, t) for t in truth]
     circle = fit_circle(points)
     if circle is None or max(map(circle.distance, points)) > STEADY_M:
@@ -556,12 +563,14 @@ def _need_no_gaps(
         raise _InvalidError(f"{gap:.1f} s without {name}")
 
 
-def _need_jump(recording: Recording, plane: Plane, jump: GpsJump, start: float, end: float) -> None:
+def _need_jump(
+    recording: Recording, plane: Plane, case: JumpCase, start: float, end: float
+) -> None:
     """The raw GPS must show this jump for this long, and nothing before or after (D-007)."""
     phases = (
-        ("before", start - BEFORE_S, start - EDGE_S, GpsJump()),
-        ("during", start + GPS_LAG_S, end - EDGE_S, jump),
-        ("after", end + GPS_LAG_S, end + BEFORE_S, GpsJump()),
+        ("before", start - case.before_s, start - EDGE_S, GpsJump()),
+        ("during", start + GPS_LAG_S, end - EDGE_S, case.jump),
+        ("after", end + GPS_LAG_S, end + case.limits.after_s, GpsJump()),
     )
     for name, low, high, expected in phases:
         fixes = _between(recording.raw_gps, low, high)

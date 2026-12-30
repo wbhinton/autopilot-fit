@@ -1,0 +1,27 @@
+# Before the loss the estimator has learnt the wind, and must go on using it (D-025).
+id = "TC-201b"
+title = "GPS lost for 30 s in a loiter, steady wind with gusts"
+requirements = ["SYS-FLT-001", "SYS-FLT-002", "SYS-GRD-001", "SYS-GRD-002", "SYS-SCN-003"]
+takeoff_height_m = 100
+settle_s = 40
+start_bearings_deg = [0]  # one point: the wind is learnt all round the circle
+
+[wind]
+speed_ms = 8
+from_deg = 270
+turbulence_ms = 2
+
+[gps_loss]
+loiter_radius_m = 150   # flown at 167 m: 80 m needs more than 45 deg of bank downwind
+before_s = 60           # a little over one lap
+duration_s = 30
+
+[gps_loss.limits]
+noticed_s = 5           # from the loss (guess); the estimator allows itself 4 s
+regained_s = 5          # from the return (guess)
+distance_m = 40         # from the circle, throughout (guess); 13 to 29 m in 40 flights
+back_within_m = 10      # of the circle, and staying there (guess)
+back_s = 30             # from the return (guess)
+bank_margin_deg = 10    # over the configured roll limit (guess)
+floor_m = 30
+after_s = 60            # graded this long past the return

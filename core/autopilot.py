@@ -60,6 +60,16 @@ GPS_JUMP, GPS_LOSS, RC_LOSS = "gps-jump", "gps-loss", "rc-loss"  # their names i
 
 
 @dataclass(frozen=True, slots=True)
+class Wind:
+    speed_ms: float
+    from_deg: float
+    turbulence_ms: float  # standard deviation of the random part
+
+
+CALM = Wind(0.0, 0.0, 0.0)
+
+
+@dataclass(frozen=True, slots=True)
 class Waypoint:
     """A place in the air, from home."""
 
@@ -160,6 +170,11 @@ class Autopilot(Protocol):
 
     def upload_mission(self, waypoints: Sequence[Waypoint]) -> None:
         """Replace the mission, and read it back into the recording."""
+
+    def set_wind(self, wind: Wind) -> None:
+        """At once, before the takeoff or in flight."""
+
+    def set_loiter_radius(self, radius_m: float) -> None: ...
 
     def set_mode(self, mode: Mode) -> None: ...
 

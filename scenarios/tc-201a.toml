@@ -1,12 +1,14 @@
 # The aircraft must hold the loiter without GPS, then settle again (D-021).
-id = "TC-201"
-title = "GPS lost for 30 s in a loiter"
+id = "TC-201a"
+title = "GPS lost for 30 s in a loiter, calm air"
 requirements = ["SYS-FLT-001", "SYS-FLT-002", "SYS-GRD-001", "SYS-GRD-002"]
 takeoff_height_m = 100
 settle_s = 40
 start_bearings_deg = [0]  # without wind the starting point hardly matters
 
 [gps_loss]
+loiter_radius_m = 80    # flown at 97 m
+before_s = 30           # a little over one lap
 duration_s = 30
 
 [gps_loss.limits]
