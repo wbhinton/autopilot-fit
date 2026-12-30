@@ -36,6 +36,7 @@ from core.autopilot import (
     Recording,
     RigError,
     Truth,
+    Waypoint,
 )
 from core.geometry import Circle, Plane, Point, fit_circle
 
@@ -141,6 +142,24 @@ class GpsLossLimits:
 class GpsLossCase:
     duration_s: float
     limits: GpsLossLimits
+
+
+@dataclass(frozen=True, slots=True)
+class MissionLimits:
+    """TC-001. Times are from the start of the mission."""
+
+    read_back_m: float
+    reach_m: float  # in plan, from each waypoint
+    height_error_m: float
+    complete_s: float
+    bank_margin_deg: float  # over the configured roll limit
+    floor_m: float
+
+
+@dataclass(frozen=True, slots=True)
+class MissionCase:
+    waypoints: tuple[Waypoint, ...]
+    limits: MissionLimits
 
 
 # What makes a run a test at all.
@@ -303,6 +322,75 @@ def grade_rc_loss(recording: Recording, case: RcLossCase) -> Grade:
         "furthest from home, m": max(away for _, away in track),
     }
     return _judge(recording, checks, facts, start, stop)
+
+
+def grade_mission(recording: Recording, case: MissionCase) -> Grade:
+    """TC-001: a mission, read back and then flown."""
+    if (broken := _unusable(recording)) is not None:
+        return broken
+    limits = case.limits
+    starts = [m.t_s for m in recording.modes if m.text == Mode.MISSION]
+    if recording.faults or not starts:
+        why = "a fault was injected" if recording.faults else "the mission was never started"
+        return Grade(Verdict.INVALID, why)
+    start, stop = starts[0], starts[0] + limits.complete_s
+    plane = Plane(recording.truth[0].lat_deg, recording.truth[0].lon_deg)  # home
+    track = [(t, _point(plane, t)) for t in _between(recording.truth, start, stop)]
+    passes = _passes(track, case.waypoints, limits.reach_m)
+    checks = [
+        Check.at_most(
+            "mission read back, largest difference, m",
+            _mission_difference(case.waypoints, recording.mission),
+            limits.read_back_m,
+        ),
+        Check.at_least("waypoints reached in order", len(passes), len(case.waypoints)),
+        Check.at_most(
+            "largest height error at a waypoint, m",
+            max((abs(p.height_error_m) for p in passes), default=math.inf),
+            limits.height_error_m,
+        ),
+        *_envelope(recording, start, stop, limits.bank_margin_deg, limits.floor_m),
+    ]
+    facts = {}
+    for i, p in enumerate(passes, start=1):
+        facts[f"waypoint {i} closest, m"] = p.distance_m
+        facts[f"waypoint {i} after, s"] = p.t_s - start
+    return _judge(recording, checks, facts, start, stop)
+
+
+class _Pass(NamedTuple):
+    t_s: float
+    distance_m: float
+    height_error_m: float
+
+
+def _passes(
+    track: Sequence[tuple[Truth, Point]], waypoints: Sequence[Waypoint], reach_m: float
+) -> list[_Pass]:
+    """The closest point of the first pass by each waypoint, in order, up to one that is missed."""
+    passes: list[_Pass] = []
+    i = 0
+    for w in waypoints:
+        best: _Pass | None = None
+        while i < len(track):
+            truth, point = track[i]
+            distance = math.dist(point, (w.north_m, w.east_m))
+            if distance <= reach_m and (best is None or distance < best.distance_m):
+                best = _Pass(truth.t_s, distance, truth.height_m - w.height_m)
+            elif best is not None and distance > reach_m:
+                break
+            i += 1
+        if best is None:
+            break
+        passes.append(best)
+    return passes
+
+
+def _mission_difference(sent: Sequence[Waypoint], read_back: Sequence[Waypoint]) -> float:
+    if len(sent) != len(read_back):
+        return math.inf
+    pairs = zip(sent, read_back, strict=True)
+    return max(math.dist(astuple(a), astuple(b)) for a, b in pairs)
 
 
 def grade_cruise(recording: Recording, limits: CruiseLimits) -> Grade:

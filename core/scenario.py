@@ -12,18 +12,20 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
 
-from core.autopilot import GpsJump, RcLoss, RcSignal
+from core.autopilot import GpsJump, RcLoss, RcSignal, Waypoint
 from core.grade import (
     CruiseLimits,
     GpsLossCase,
     GpsLossLimits,
     JumpCase,
     JumpLimits,
+    MissionCase,
+    MissionLimits,
     RcLossCase,
     RcLossLimits,
 )
 
-Test = CruiseLimits | GpsLossCase | JumpCase | RcLossCase
+Test = CruiseLimits | GpsLossCase | JumpCase | MissionCase | RcLossCase
 
 
 class ScenarioError(Exception):
@@ -66,6 +68,14 @@ def _gps_loss(table: dict[str, Any]) -> GpsLossCase:
     return GpsLossCase(table["duration_s"], limits)
 
 
+def _mission(table: dict[str, Any]) -> MissionCase:
+    limits = _exact(MissionLimits, table.pop("limits", {}))
+    waypoints = tuple(_exact(Waypoint, w) for w in table.pop("waypoints", ()))
+    if table or not waypoints:
+        raise ScenarioError("[mission] needs waypoints, and only that")
+    return MissionCase(waypoints, limits)
+
+
 def _rc_loss(table: dict[str, Any]) -> RcLossCase:
     limits = _exact(RcLossLimits, table.pop("limits", {}))
     if table.keys() != {"signal"}:
@@ -93,5 +103,6 @@ TESTS: dict[str, Callable[[dict[str, Any]], Test]] = {
     "cruise": lambda table: _exact(CruiseLimits, table),
     "gps_jump": _jump,
     "gps_loss": _gps_loss,
+    "mission": _mission,
     "rc_loss": _rc_loss,
 }

@@ -39,6 +39,11 @@ class Plane(NamedTuple):
             (lat_deg - self.lat_deg) * METRES_PER_DEG, (lon_deg - self.lon_deg) * east_scale
         )
 
+    def position(self, north_m: float, east_m: float) -> tuple[float, float]:
+        """Latitude and longitude: the inverse of ``point``."""
+        east_scale = METRES_PER_DEG * math.cos(math.radians(self.lat_deg))
+        return self.lat_deg + north_m / METRES_PER_DEG, self.lon_deg + east_m / east_scale
+
 
 def fit_circle(points: Sequence[Point]) -> Circle | None:
     """Least-squares circle, or None when the points lie on a line or are too few."""

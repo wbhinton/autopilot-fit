@@ -6,7 +6,7 @@ from pymavlink import mavutil
 
 from core.autopilot import Mode
 
-MODES = {Mode.TAKEOFF: 13, Mode.LOITER: 12, Mode.CRUISE: 7, Mode.RETURN: 11}
+MODES = {Mode.TAKEOFF: 13, Mode.LOITER: 12, Mode.CRUISE: 7, Mode.MISSION: 10, Mode.RETURN: 11}
 _NAMES = {number: mode.value for mode, number in MODES.items()}
 
 

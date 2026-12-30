@@ -2,13 +2,14 @@
 
 import json
 import math
+from collections.abc import Sequence
 from pathlib import Path
 from types import TracebackType
 from typing import Self
 
 import pytest
 
-from core.autopilot import Fault, LinkSilentError, Mode, Recording, State
+from core.autopilot import Fault, LinkSilentError, Mode, Recording, State, Waypoint
 from core.grade import Grade, Verdict
 from core.scenario import ScenarioError, load_scenario
 from runner.run import exit_code, plan, run_jobs
@@ -51,6 +52,8 @@ class FakePilot:
             raise LinkSilentError("silent")
         if self.job.endswith("180"):
             raise KeyError("a defect of ours")
+
+    def upload_mission(self, waypoints: Sequence[Waypoint]) -> None: ...
 
     def set_mode(self, mode: Mode) -> None: ...
 
@@ -97,13 +100,21 @@ def test_exit_codes() -> None:
 
 def test_all_scenarios() -> None:
     names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")))]
-    assert len(names) == 12
+    assert len(names) == 13
     assert names[0] == "TC-000"
 
 
 def test_smoke_flies_each_scenario_once() -> None:
     names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")), smoke=True)]
-    assert names == ["TC-000", "TC-101a", "TC-101b", "TC-201-000", "TC-202a-000", "TC-202b-000"]
+    assert names == [
+        "TC-000",
+        "TC-001",
+        "TC-101a",
+        "TC-101b",
+        "TC-201-000",
+        "TC-202a-000",
+        "TC-202b-000",
+    ]
 
 
 @pytest.mark.parametrize(

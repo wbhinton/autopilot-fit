@@ -6,12 +6,14 @@ clock only finds a silent link (SYS-LNK-002, D-014).
 
 from __future__ import annotations
 
+import math
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Protocol
 
 from pymavlink import mavutil
 
+from adapters.ardupilot.mission import FRAME, Item
 from adapters.ardupilot.modes import mode_name
 from core.autopilot import LinkSilentError, RigError, State
 
@@ -177,9 +179,54 @@ class Link:
             timeout_s,
         )
 
+    def upload_mission(self, items: Sequence[Item], timeout_s: float = 20.0) -> None:
+        """The autopilot asks for the items one by one, and acknowledges the lot."""
+        to = (self._connection.target_system, self._connection.target_component)
+        mav = self._connection.mav
+        end = self.now_s + timeout_s
+        active = -math.inf
+        while self.now_s <= end:
+            if self.now_s >= active + RETRY_S:
+                mav.mission_count_send(*to, len(items))
+                active = self.now_s
+            message = self.receive()
+            kind = "" if message is None else message.get_type()
+            if kind in ("MISSION_REQUEST", "MISSION_REQUEST_INT"):
+                active = self.now_s
+                item = items[message.seq]
+                command = mavlink.MAV_CMD_NAV_WAYPOINT
+                mav.mission_item_int_send(*to, message.seq, FRAME, command, 0, 1, 0, 0, 0, 0, *item)
+            elif kind == "MISSION_ACK":
+                if message.type != mavlink.MAV_MISSION_ACCEPTED:
+                    raise RigError(f"mission refused, MAV_MISSION_RESULT {message.type}")
+                return
+        raise RigError(f"mission not uploaded within {timeout_s:.0f} s")
+
+    def download_mission(self) -> list[Any]:
+        to = (self._connection.target_system, self._connection.target_component)
+        mav = self._connection.mav
+        count = self._repeat(
+            lambda: mav.mission_request_list_send(*to),
+            lambda m: m.get_type() == "MISSION_COUNT",
+            "request for the mission",
+            10.0,
+        ).count
+        return [self._download_item(seq) for seq in range(count)]
+
+    def _download_item(self, seq: int) -> Any:
+        return self._repeat(
+            lambda: self._connection.mav.mission_request_int_send(
+                self._connection.target_system, self._connection.target_component, seq
+            ),
+            lambda m: m.get_type() == "MISSION_ITEM_INT" and m.seq == seq,
+            f"request for mission item {seq}",
+            10.0,
+        )
+
     def _repeat(
         self, send: Callable[[], None], answers: Callable[[Any], bool], what: str, timeout_s: float
-    ) -> None:
+    ) -> Any:
+        """Send until a message answers, and return that message."""
         start = self.now_s
         while self.now_s <= start + timeout_s:
             send()
@@ -187,5 +234,5 @@ class Link:
             while self.now_s < sent + RETRY_S:
                 message = self.receive()
                 if message is not None and answers(message):
-                    return
+                    return message
         raise RigError(f"{what} was not accepted within {timeout_s:.0f} s")

@@ -6,6 +6,7 @@ in the recording (SYS-LNK-004, D-014).
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -23,6 +24,7 @@ class Mode(StrEnum):
     TAKEOFF = "takeoff"
     LOITER = "loiter"
     CRUISE = "cruise"
+    MISSION = "mission"
     RETURN = "return"  # flies home and stays there
 
 
@@ -55,6 +57,15 @@ class GpsLoss:
 
 Fault = GpsJump | GpsLoss | RcLoss
 GPS_JUMP, GPS_LOSS, RC_LOSS = "gps-jump", "gps-loss", "rc-loss"  # their names in a recording
+
+
+@dataclass(frozen=True, slots=True)
+class Waypoint:
+    """A place in the air, from home."""
+
+    north_m: float
+    east_m: float
+    height_m: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +145,7 @@ class Recording:
     rc_failsafes_s: tuple[float, ...]  # when the autopilot reported the RC link lost
     faults: tuple[FaultInterval, ...]
     link_gap_s: float = 0.0  # longest silence on the live link, on the host clock
+    mission: tuple[Waypoint, ...] = ()  # as read back from the autopilot
 
 
 class Autopilot(Protocol):
@@ -145,6 +157,9 @@ class Autopilot(Protocol):
 
     def takeoff(self, height_m: float) -> None:
         """Arm, take off and return when the aircraft is near ``height_m``."""
+
+    def upload_mission(self, waypoints: Sequence[Waypoint]) -> None:
+        """Replace the mission, and read it back into the recording."""
 
     def set_mode(self, mode: Mode) -> None: ...
 

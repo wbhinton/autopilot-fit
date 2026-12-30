@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 from types import TracebackType
@@ -9,10 +10,11 @@ from typing import Self
 
 from adapters.ardupilot.faults import NORMAL, fault_parameter
 from adapters.ardupilot.link import Link, connect, mavlink
+from adapters.ardupilot.mission import to_items, to_waypoint
 from adapters.ardupilot.modes import MODES
 from adapters.ardupilot.onboard_log import read_log
 from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
-from core.autopilot import Fault, Mode, Recording, State
+from core.autopilot import Fault, Mode, Recording, State, Waypoint
 
 READY_TIMEOUT_S = 90.0  # the estimator needs about 25 s after a start
 TAKEOFF_TIMEOUT_S = 120.0
@@ -25,6 +27,7 @@ class ArduPlane:
     def __init__(self, run_dir: Path, instance: int = 0, speedup: int = 4) -> None:
         self._sitl = Sitl(run_dir, instance, speedup)
         try:
+            self._mission: tuple[Waypoint, ...] = ()
             self._link = Link(connect(self._sitl.port), self._sitl.running)
             self._link.open()
         except BaseException:
@@ -40,9 +43,17 @@ class ArduPlane:
     def set_mode(self, mode: Mode) -> None:
         self._link.set_mode(MODES[mode])
 
-    def takeoff(self, height_m: float) -> None:
-        # Also keeps us out of the start-up, when ArduPlane drops a mode it has accepted.
+    def upload_mission(self, waypoints: Sequence[Waypoint]) -> None:
+        self._wait_for_start()
+        self._link.upload_mission(to_items(waypoints))
+        self._mission = tuple(map(to_waypoint, self._link.download_mission()[1:]))
+
+    def _wait_for_start(self) -> None:
+        """During its start-up ArduPlane drops things it has accepted."""
         self._link.wait_for(lambda: self._link.ready_to_arm, "readiness to arm", READY_TIMEOUT_S)
+
+    def takeoff(self, height_m: float) -> None:
+        self._wait_for_start()
         self._link.set_parameter("TKOFF_ALT", height_m)
         self.set_mode(Mode.TAKEOFF)
         self._link.command(mavlink.MAV_CMD_COMPONENT_ARM_DISARM, 1)
@@ -59,7 +70,11 @@ class ArduPlane:
 
     def finish(self) -> Recording:
         self.close()
-        return replace(read_log(self._sitl.log_path()), link_gap_s=self._link.longest_gap_s)
+        return replace(
+            read_log(self._sitl.log_path()),
+            link_gap_s=self._link.longest_gap_s,
+            mission=self._mission,
+        )
 
     def close(self) -> None:
         self._link.close()

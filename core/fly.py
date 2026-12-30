@@ -10,11 +10,13 @@ from core.grade import (
     GpsLossCase,
     Grade,
     JumpCase,
+    MissionCase,
     RcLossCase,
     bearing_off_deg,
     grade_cruise,
     grade_gps_loss,
     grade_jump,
+    grade_mission,
     grade_rc_loss,
 )
 from core.scenario import Scenario
@@ -26,11 +28,17 @@ SEARCH_S = 120.0  # to reach the starting point: several laps
 
 
 def fly(autopilot: Autopilot, scenario: Scenario, start_bearing_deg: float | None) -> Recording:
+    if isinstance(scenario.test, MissionCase):
+        autopilot.upload_mission(scenario.test.waypoints)
     autopilot.takeoff(scenario.takeoff_height_m)
     match scenario.test:
         case CruiseLimits(duration_s=duration_s):
             autopilot.set_mode(Mode.CRUISE)
             _wait(autopilot, scenario.settle_s + duration_s + SPARE_S)
+        case MissionCase(limits=mission_limits):
+            _wait(autopilot, scenario.settle_s)
+            autopilot.set_mode(Mode.MISSION)
+            _wait(autopilot, mission_limits.complete_s + SPARE_S)
         case RcLossCase(loss=loss, limits=rc_limits):
             autopilot.set_mode(Mode.CRUISE)
             _wait(autopilot, scenario.settle_s)
@@ -51,6 +59,8 @@ def grade(recording: Recording, scenario: Scenario, start_bearing_deg: float | N
     match scenario.test:
         case CruiseLimits():
             return grade_cruise(recording, scenario.test)
+        case MissionCase():
+            return grade_mission(recording, scenario.test)
         case RcLossCase():
             return grade_rc_loss(recording, scenario.test)
         case GpsLossCase():
