@@ -54,14 +54,15 @@ class Check:
     value: float
     limit: float
     passed: bool
+    upper: bool  # the limit is a maximum
 
     @classmethod
     def at_most(cls, name: str, value: float, limit: float) -> Check:
-        return cls(name, value, limit, value <= limit)
+        return cls(name, value, limit, value <= limit, True)
 
     @classmethod
     def at_least(cls, name: str, value: float, limit: float) -> Check:
-        return cls(name, value, limit, value >= limit)
+        return cls(name, value, limit, value >= limit, False)
 
 
 @dataclass(frozen=True, slots=True)

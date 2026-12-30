@@ -1,11 +1,13 @@
 """Fly and grade scenarios, several at a time (SYS-SCN-002, SYS-LOG-001).
 
 Run: ``pixi run fly`` for every scenario, or ``pixi run fly scenarios/tc-000.toml ...``
+``--repeat 5`` flies everything five times.
 With ``--smoke``: one flight per scenario, as in GitHub Actions.
 
 Each flight has its own process, port and folder, and a failed one does not stop
 the others. Everything goes to ``runs/<time>/``: ``summary.md``, and per flight
-the scenario, ``result.json``, ``parameters.json`` and the simulator's own files.
+the scenario, ``result.json`` and ``parameters.json``. The simulator's own files
+(``sim/``, about 9 MB) are kept unless the flight passes, or with ``--keep-logs``.
 
 Exit code: 0 all PASS, 1 at least one FAIL, 2 at least one INVALID or ERROR.
 """
@@ -22,7 +24,7 @@ import traceback
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import AbstractContextManager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -31,8 +33,10 @@ from core.autopilot import Autopilot, RigError
 from core.fly import fly, grade
 from core.grade import Grade, Verdict, grade_error
 from core.scenario import Scenario, ScenarioError, load_scenario
+from runner.summary import Flight, report
 
 ROOT = Path(__file__).resolve().parent.parent
+INSTANCES = 200  # reused in a longer run; the adapter tests use 240 and up
 Pilot = Callable[[Path, int, int], AbstractContextManager[Autopilot]]
 
 
@@ -41,21 +45,31 @@ class Job:
     scenario: Scenario
     source: Path
     start_bearing_deg: float | None
+    repeat: int | None = None  # from 1, when there are several
 
     @property
-    def name(self) -> str:
+    def test(self) -> str:
         if self.start_bearing_deg is None:
             return self.scenario.id
         return f"{self.scenario.id}-{self.start_bearing_deg:03.0f}"
 
+    @property
+    def name(self) -> str:
+        return self.test if self.repeat is None else f"{self.test}-r{self.repeat}"
 
-def plan(paths: Sequence[Path], smoke: bool = False) -> list[Job]:
-    """All flights of these scenarios, or for a smoke run only the first of each."""
+
+def plan(paths: Sequence[Path], smoke: bool = False, repeat: int = 1) -> list[Job]:
+    """All flights of these scenarios, or for a smoke run only the first of each.
+
+    Repeats come round by round, so that a run cut short has flown everything once.
+    """
     jobs = []
     for path in paths:
         scenario = load_scenario(path)
         starts = scenario.start_bearings_deg or (None,)
         jobs += [Job(scenario, path, b) for b in (starts[:1] if smoke else starts)]
+    if repeat > 1:
+        jobs = [replace(job, repeat=n) for n in range(1, repeat + 1) for job in jobs]
     names = [job.name for job in jobs]
     if len(set(names)) != len(names):
         raise ScenarioError(f"two flights have the same name: {sorted(names)}")
@@ -75,7 +89,13 @@ def our_commit() -> str:
 
 
 def run_job(
-    job: Job, folder: Path, instance: int, speedup: int, commit: str, pilot: Pilot
+    job: Job,
+    folder: Path,
+    instance: int,
+    speedup: int,
+    commit: str,
+    pilot: Pilot,
+    keep_logs: bool = False,
 ) -> Grade:
     """Fly one job. Whatever goes wrong becomes its verdict."""
     folder.mkdir(parents=True)
@@ -103,40 +123,37 @@ def run_job(
         **asdict(result),
     }
     (folder / "result.json").write_text(json.dumps(details, indent=1))
-    print(f"{job.name:12} {result.verdict:8} {result.reason}", flush=True)
+    if result.verdict is Verdict.PASS and not keep_logs:
+        shutil.rmtree(folder / "sim", ignore_errors=True)
+    print(f"{job.name:15} {result.verdict:8} {result.reason}", flush=True)
     return result
 
 
 def run_jobs(
-    jobs: Sequence[Job], folder: Path, parallel: int, speedup: int, pilot: Pilot = ArduPlane
+    jobs: Sequence[Job],
+    folder: Path,
+    parallel: int,
+    speedup: int,
+    pilot: Pilot = ArduPlane,
+    keep_logs: bool = False,
 ) -> list[Grade]:
     commit = our_commit()
-
     folder.mkdir(parents=True)
     # Processes, not threads: reading one flight's log would stall the others' fault timing.
     with ProcessPoolExecutor(parallel) as pool:
-        flights = [
-            pool.submit(run_job, job, folder / job.name, i, speedup, commit, pilot)
+        futures = [
+            pool.submit(
+                run_job, job, folder / job.name, i % INSTANCES, speedup, commit, pilot, keep_logs
+            )
             for i, job in enumerate(jobs)
         ]
-        results = [flight.result() for flight in flights]
-    (folder / "summary.md").write_text(summary(jobs, results, commit))
-    return results
-
-
-def summary(jobs: Sequence[Job], results: Sequence[Grade], commit: str) -> str:
-    lines = [
-        f"# Test run, commit {commit}",
-        "",
-        "| Flight | Requirements | Verdict | Reason | Checks: value (limit) |",
-        "| --- | --- | --- | --- | --- |",
+        results = [future.result() for future in futures]
+    flights = [
+        Flight(job.test, job.name, job.scenario.requirements, result)
+        for job, result in zip(jobs, results, strict=True)
     ]
-    for job, result in zip(jobs, results, strict=True):
-        checks = "; ".join(f"{c.name}: {c.value:.1f} ({c.limit:g})" for c in result.checks)
-        needs = ", ".join(job.scenario.requirements)
-        reason = result.reason.replace("|", "/").replace("\n", " ")
-        lines.append(f"| {job.name} | {needs} | {result.verdict} | {reason} | {checks} |")
-    return "\n".join(lines) + "\n"
+    (folder / "summary.md").write_text(report(flights, commit))
+    return results
 
 
 def exit_code(results: Sequence[Grade]) -> int:
@@ -151,14 +168,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("scenarios", nargs="*", type=Path, help="default: all of scenarios/")
     parser.add_argument("--jobs", type=int, default=min(8, max(1, (os.cpu_count() or 2) // 2)))
     parser.add_argument("--speedup", type=int, default=6, help="simulator speed")
+    parser.add_argument("--repeat", type=int, default=1, help="fly everything this often")
+    parser.add_argument("--keep-logs", action="store_true", help="also of flights that pass")
     parser.add_argument("--smoke", action="store_true", help="one flight per scenario")
     args = parser.parse_args(argv)
     try:
-        jobs = plan(args.scenarios or sorted((ROOT / "scenarios").glob("*.toml")), args.smoke)
+        jobs = plan(
+            args.scenarios or sorted((ROOT / "scenarios").glob("*.toml")), args.smoke, args.repeat
+        )
     except ScenarioError as error:
         parser.error(str(error))
     folder = ROOT / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S")
-    results = run_jobs(jobs, folder, args.jobs, args.speedup)
+    results = run_jobs(jobs, folder, args.jobs, args.speedup, keep_logs=args.keep_logs)
     print(f"{sum(r.verdict is Verdict.PASS for r in results)} of {len(results)} PASS: {folder}")
     return exit_code(results)
 

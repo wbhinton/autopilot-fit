@@ -3,6 +3,7 @@
 import json
 import math
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -10,10 +11,11 @@ from typing import Self
 import pytest
 
 from core.autopilot import Fault, LinkSilentError, Mode, Recording, State, Waypoint
-from core.grade import Grade, Verdict
+from core.grade import Check, Grade, Verdict
 from core.scenario import ScenarioError, load_scenario
-from runner.run import exit_code, plan, run_jobs
-from tests.test_grade import LAT, LON, RADIUS, SCENARIOS, SPEED, at, loiter
+from runner.run import exit_code, plan, run_job, run_jobs
+from runner.summary import Flight, report
+from tests.test_grade import LAT, LON, RADIUS, SCENARIOS, SPEED, at, cruise, loiter
 
 GOOD = (SCENARIOS / "tc-202a.toml").read_text()
 
@@ -88,7 +90,7 @@ def test_one_bad_flight_does_not_stop_the_others(tmp_path: Path) -> None:
     assert stored["verdict"] == "INVALID"
     assert (folder / "TC-202a-000" / "scenario.toml").read_text() == GOOD
     assert (folder / "TC-202a-000" / "parameters.json").exists()
-    assert (folder / "summary.md").read_text().count("| TC-202a-") == 4
+    assert (folder / "summary.md").read_text().count("| TC-202a-") == 8  # as tests, and as flights
 
 
 def test_exit_codes() -> None:
@@ -152,3 +154,49 @@ def test_a_wrong_rc_loss_is_refused(tmp_path: Path, old: str, new: str) -> None:
     path.write_text(text.replace(old, new))
     with pytest.raises(ScenarioError):
         load_scenario(path)
+
+
+def test_repeats_go_round_by_round() -> None:
+    paths = [SCENARIOS / "tc-101a.toml", SCENARIOS / "tc-101b.toml"]
+    names = [j.name for j in plan(paths, repeat=2)]
+    assert names == ["TC-101a-r1", "TC-101b-r1", "TC-101a-r2", "TC-101b-r2"]
+
+
+def test_report_shows_the_spread_of_repeats() -> None:
+    def graded(verdict: Verdict, bank: float, height: float) -> Grade:
+        checks = (Check.at_most("bank", bank, 55), Check.at_least("height", height, 30))
+        return Grade(verdict, "", checks)
+
+    grades = [
+        graded(Verdict.PASS, 40, 90),
+        graded(Verdict.FAIL, 56, 80),
+        graded(Verdict.INVALID, 99, 1),  # not the test, so not in the spread
+        Grade(Verdict.ERROR, "rig"),
+    ]
+    text = report([Flight("T", f"T-r{i}", ("SYS-X",), g) for i, g in enumerate(grades)], "abc")
+    assert "| T | 1 PASS, 1 FAIL, 1 INVALID, 1 ERROR | bank | 40.00 | 56.00 | at most 55 |" in text
+    assert "| height | 80.00 | 90.00 | at least 30 |" in text
+    assert "| T-r3 | SYS-X | ERROR | rig |" in text
+
+
+class CruisingPilot(FakePilot):
+    """Flies TC-000 and leaves a log behind."""
+
+    def __init__(self, run_dir: Path, instance: int, speedup: int) -> None:
+        super().__init__(run_dir, instance, speedup)
+        run_dir.mkdir()
+        (run_dir / "log.BIN").write_text("big")
+
+    def finish(self) -> Recording:
+        return replace(cruise(), link_gap_s=9.0 if self.job == "bad" else 0.0)
+
+
+@pytest.mark.parametrize(
+    ("name", "keep", "kept"), [("good", False, False), ("good", True, True), ("bad", False, True)]
+)
+def test_only_a_pass_loses_its_logs(tmp_path: Path, name: str, keep: bool, kept: bool) -> None:
+    (job,) = plan([SCENARIOS / "tc-000.toml"])
+    result = run_job(job, tmp_path / name, 0, 1, "abc", CruisingPilot, keep)
+    assert result.verdict is (Verdict.FAIL if name == "bad" else Verdict.PASS)
+    assert (tmp_path / name / "sim" / "log.BIN").exists() is kept
+    assert (tmp_path / name / "result.json").exists()

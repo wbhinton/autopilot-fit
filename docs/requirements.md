@@ -74,8 +74,8 @@ IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 
 
 | Phase | Scope | Done when |
 | --- | --- | --- |
-| 1 | ArduPilot SITL, MAVLink adapter, one graded flight | TC-000 and TC-202 graded from one command |
-| 2 | Suite and CI | TC-000, TC-001, TC-101, TC-201 and TC-202 run 5 times each unattended, every FAIL is explained, and a smoke suite runs in GitHub Actions |
+| 1 | ArduPilot SITL, MAVLink adapter, one graded flight | TC-000 and TC-202 graded from one command. **Met 30 Dec 2026** |
+| 2 | Suite and CI | TC-000, TC-001, TC-101, TC-201 and TC-202 run 5 times each unattended, every FAIL is explained, and a smoke suite runs in GitHub Actions. **Met 30 Dec 2026:** 65 of 65 PASS (D-024) |
 | 3 | ROS 2 node | A run is watched live and replayed from a bag, with SYS-ROS-002 shown |
 | 4 | PX4 adapter | TC-000 and TC-202 run on PX4 without changes to `core/` (Q5) |
 

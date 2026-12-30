@@ -29,7 +29,7 @@ class Flight(NamedTuple):
 
 
 def fly(run_dir: Path, speedup: int) -> Flight:
-    with ArduPlane(run_dir, instance=20 + speedup, speedup=speedup) as plane:
+    with ArduPlane(run_dir, instance=240 + speedup, speedup=speedup) as plane:
         plane.takeoff(100)
         plane.set_mode(Mode.LOITER)
         start = plane.state().t_s + 60
@@ -105,7 +105,7 @@ def test_simulator_speed_does_not_change_the_flight(flights: list[Flight]) -> No
 
 def test_frozen_simulator_is_a_silent_link(tmp_path: Path) -> None:
     """SYS-LNK-002."""
-    with ArduPlane(tmp_path / "run", instance=30) as plane:
+    with ArduPlane(tmp_path / "run", instance=250) as plane:
         process = plane._sitl.process
         process.send_signal(signal.SIGSTOP)
         try:
@@ -119,6 +119,11 @@ def test_used_run_folder_and_port_are_refused(tmp_path: Path) -> None:
     """SYS-SCN-001: no state from an earlier run, and never another simulator."""
     (tmp_path / "old").write_text("")
     with pytest.raises(RigError, match="not empty"):
-        Sitl(tmp_path, instance=31)
-    with ArduPlane(tmp_path / "a", instance=31), pytest.raises(RigError, match="in use"):
-        Sitl(tmp_path / "b", instance=31)
+        Sitl(tmp_path, instance=251)
+    with ArduPlane(tmp_path / "a", instance=251), pytest.raises(RigError, match="in use"):
+        Sitl(tmp_path / "b", instance=251)
+
+
+def test_instance_that_would_wrap_round_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(RigError, match="instance 256"):
+        Sitl(tmp_path, instance=256)

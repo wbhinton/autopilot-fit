@@ -15,12 +15,15 @@ HOME_LAT_DEG, HOME_LON_DEG = -35.363261, 149.165230
 HOME_ALT_M, HOME_HEADING_DEG = 584, 353
 OWN_PARAMETERS = Path(__file__).with_name("autopilot-fit.parm")
 STOP_TIMEOUT_S = 10.0
+MAX_INSTANCE = 255  # the simulator keeps 8 bits: 256 would be 0 again, on its ports
 
 
 class Sitl:
     """The simulator process. ``run_dir`` must be new or empty: old state would leak in."""
 
     def __init__(self, run_dir: Path, instance: int = 0, speedup: int = 4) -> None:
+        if not 0 <= instance <= MAX_INSTANCE:
+            raise RigError(f"instance {instance} is not in 0 to {MAX_INSTANCE}")
         self.run_dir = run_dir.resolve()
         self.port = 5760 + 10 * instance
         for artifact in ARTIFACTS:
