@@ -11,7 +11,7 @@ from typing import Any
 
 from pyulog import ULog
 
-from adapters.px4.faults import FAULT_NAMES, NORMAL, SMALLEST_M
+from adapters.px4.faults import FAULT_NAMES, NORMAL, is_on
 from adapters.px4.modes import nav_state_name
 from core.autopilot import (
     Airspeed,
@@ -190,7 +190,7 @@ def _faults(
             continue
         t, fault = t_us / 1e6, FAULT_NAMES[name]
         values[name] = float(value)
-        if any(abs(v) > SMALLEST_M for n, v in values.items() if FAULT_NAMES[n] == fault):
+        if any(is_on(n, v) for n, v in values.items() if FAULT_NAMES[n] == fault):
             started.setdefault(fault, t)
         elif fault in started:
             faults.append(FaultInterval(fault, started.pop(fault), t))

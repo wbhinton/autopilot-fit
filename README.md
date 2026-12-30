@@ -4,7 +4,7 @@
 
 Automated fault injection tests for fixed-wing autopilots over MAVLink. It flies ArduPilot and PX4 in simulation, injects a fault such as GPS loss, and grades the failsafe response against written limits. A ROS 2 node makes the runs visible and recordable.
 
-**Status (30 Dec 2026):** the environment and the pinned simulator are set up. There are draft requirements and decisions; trial flights have calibrated the first fault test (TC-202), the ArduPilot adapter flies and records, the grader judges, and one command runs TC-000, TC-001, TC-101, TC-201 and TC-202. A smoke set runs in GitHub Actions. Phase 2 is done: every test passed five times out of five. Phase 3 is done: a ROS 2 node shows and records flights. Phase 4 is done: PX4 flies TC-000 and TC-202, judged by the same grader.
+**Status (30 Dec 2026):** the environment and the pinned simulator are set up. There are draft requirements and decisions; trial flights have calibrated the first fault test (TC-202), the ArduPilot adapter flies and records, the grader judges, and one command runs TC-000, TC-001, TC-101, TC-201 and TC-202. A smoke set runs in GitHub Actions. Phase 2 is done: every test passed five times out of five. Phase 3 is done: a ROS 2 node shows and records flights. Phase 4 is done: PX4 flies TC-000, TC-201 and TC-202, judged by the same grader.
 
 It is the sister project of [INAV-FIT](https://github.com/wbhinton/INAV-FIT), which does this for INAV with a real flight controller in the loop. This one needs no hardware.
 
@@ -28,9 +28,9 @@ pixi run fly          # flies and grades every ArduPlane scenario
 pixi run fly --autopilot px4    # the same for PX4
 ```
 
-`pixi run fly` flies TC-000, TC-001 (a four-waypoint mission), TC-101 (RC link loss) in two ways, TC-201 (30 s without GPS), and TC-202 with a 5 s and a 15 s jump from four points of the circle each. All but TC-000 fly in calm air and in gusty wind, and TC-201 also in a wind that turns: twenty-six flights, up to eight at a time. Results go to `runs/<time>/`, starting with `summary.md`. Name scenario files to fly only those: `pixi run fly scenarios/tc-000.toml`. `--repeat 5` flies everything five times (130 flights, about 3 minutes with `--jobs 24` on 24 threads) and shows the spread of each value. The simulator's logs are kept only for flights that do not pass, or with `--keep-logs`. The exit code is 0 when all pass, 1 for a FAIL, and 2 for an INVALID or ERROR.
+`pixi run fly` flies TC-000, TC-001 (a four-waypoint mission), TC-101 (RC link loss) in two ways, TC-201 (30 s without GPS), and TC-202 with a 5 s and a 15 s jump from four points of the circle each. All but TC-000 fly in calm air and in gusty wind, and TC-201 also in a wind that turns: twenty-six flights, up to eight at a time. Results go to `runs/<time>-<autopilot>/`, starting with `summary.md`. Name scenario files to fly only those: `pixi run fly scenarios/tc-000.toml`. `--repeat 5` flies everything five times (130 flights, about 3 minutes with `--jobs 24` on 24 threads) and shows the spread of each value. The simulator's logs are kept only for flights that do not pass, or with `--keep-logs`. The exit code is 0 when all pass, 1 for a FAIL, and 2 for an INVALID or ERROR.
 
-PX4 flies TC-000 and the two calm-air cases of TC-202: nine flights, from `scenarios/px4/`. PX4 opens its MAVLink ports on all network interfaces while it runs, so use a firewall on a network you do not trust.
+PX4 flies TC-000, TC-201 in calm air and two winds, and the two calm-air cases of TC-202: twenty-one flights, from `scenarios/px4/`. PX4 opens its MAVLink ports on all network interfaces while it runs, so use a firewall on a network you do not trust.
 
 GitHub Actions runs the checks, the adapter tests and a smoke set (`pixi run fly --smoke`, one flight per scenario) of both autopilots on every push that changes more than documents. The results are attached to each run for 14 days.
 
@@ -42,7 +42,7 @@ Optional, and without effect on a verdict. The first command installs ROS 2 Lyri
 pixi run -e ros ros-node                                    # one terminal
 pixi run fly --live --speedup 1 scenarios/tc-202a.toml      # another; 1 is real time
 pixi run -e ros ros2 topic echo /autopilot/mode             # look at it
-pixi run -e ros ros2 bag play runs/<time>/<flight>/bag      # play it again
+pixi run -e ros ros2 bag play runs/<time>-<autopilot>/<flight>/bag      # play it again
 ```
 
 | Topic | What |

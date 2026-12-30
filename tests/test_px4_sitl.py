@@ -11,21 +11,20 @@ import pytest
 
 from adapters.px4.autopilot import Px4
 from adapters.px4.sitl import Sitl
-from core.autopilot import LinkSilentError, Live, Mode, Recording, RigError, Wind
+from core.autopilot import LinkSilentError, Live, Mode, Recording, RigError
 from core.fly import fly, grade
 from core.geometry import Plane
-from core.grade import JumpCase, Verdict
+from core.grade import GpsLossCase, JumpCase, Verdict
 from core.scenario import load_scenario
-from core.wind import wrong_wind
 from runner.run import AUTOPILOTS
 
 pytestmark = pytest.mark.sitl
 SCENARIO = load_scenario(AUTOPILOTS["px4"][1] / "tc-202b.toml")
-WIND = Wind(3.0, 270.0, 0.0)
+LOSS = load_scenario(AUTOPILOTS["px4"][1] / "tc-201b.toml")
 
 
 class Flights:
-    """TC-202b, watched, and a loiter in a west wind, at the same time."""
+    """TC-202b, watched, and TC-201b, at the same time."""
 
     def __init__(self, folder: Path, pool: ThreadPoolExecutor) -> None:
         self.seen: list[Live] = []
@@ -38,11 +37,7 @@ class Flights:
 
     def _fly_windy(self, run_dir: Path) -> Recording:
         with Px4(run_dir, 241, 6) as plane:
-            plane.set_wind(WIND)
-            plane.takeoff(100)
-            plane.set_mode(Mode.LOITER)
-            plane.wait_until(plane.state().t_s + 80)
-            return plane.finish()
+            return fly(plane, LOSS, 0.0)
 
     @staticmethod
     def get(flight: Future[Recording]) -> Recording:
@@ -95,10 +90,25 @@ def test_watching_shows_the_flight(flights: Flights) -> None:
         assert live.truth.height_m == pytest.approx(logged.height_m, abs=2)
 
 
-def test_the_wind_blows_as_asked(flights: Flights) -> None:
-    """SYS-SCN-003: the direction and the airspeed from the log, against truth."""
-    end = flights.windy.truth[-1].t_s
-    assert wrong_wind(flights.windy, WIND, end - 40, end - 1) == ""
+def test_gps_loss_in_wind(flights: Flights) -> None:
+    """SYS-SCN-003: another wind than asked for would be INVALID. ArduPlane's 5 s must fail."""
+    result = grade(flights.windy, LOSS, 0.0)
+    assert result.verdict is Verdict.PASS, result.reason
+    assert isinstance(LOSS.test, GpsLossCase)
+    hasty = replace(LOSS.test, limits=replace(LOSS.test.limits, noticed_s=5))
+    result = grade(flights.windy, replace(LOSS, test=hasty), 0.0)
+    assert result.verdict is Verdict.FAIL
+    assert result.reason == "broke: GPS loss noticed after, s"
+
+
+def test_wind_does_not_push_the_parked_aircraft(flights: Flights) -> None:
+    """It did, and PX4 sometimes refused to arm (D-030)."""
+    truth = flights.windy.truth
+    takeoff = next(m.t_s for m in flights.windy.modes if m.text == Mode.TAKEOFF)
+    plane = Plane(truth[0].lat_deg, truth[0].lon_deg)
+    parked = [plane.point(t.lat_deg, t.lon_deg) for t in truth if t.t_s < takeoff]
+    assert parked
+    assert max(math.hypot(*p) for p in parked) < 1
 
 
 def test_frozen_simulator_is_a_silent_link(tmp_path: Path) -> None:

@@ -2,18 +2,27 @@
 
 from __future__ import annotations
 
-from core.autopilot import GPS_JUMP, Fault, GpsJump, RigError
+from core.autopilot import GPS_JUMP, GPS_LOSS, Fault, GpsJump, GpsLoss, RigError
 
 NORTH, EAST = "SENS_GPS1_OFFX", "SENS_GPS1_OFFY"  # metres
-NORMAL = {NORTH: 0.0, EAST: 0.001}  # one of them must not be zero, or the receiver is gone
-SMALLEST_M = 0.1  # a larger offset is a jump
-FAULT_NAMES = {NORTH: GPS_JUMP, EAST: GPS_JUMP}
+SATELLITES = "SIM_GPS_USED"  # an integer; below 4 no receiver has a fix
+NORMAL = {NORTH: 0.0, EAST: 0.001, SATELLITES: 10}  # without any offset one receiver is gone
+SMALLEST_CHANGE = 0.1  # from normal: more than that is a fault
+FAULT_NAMES = {NORTH: GPS_JUMP, EAST: GPS_JUMP, SATELLITES: GPS_LOSS}
 
 
 def fault_parameter(fault: Fault) -> tuple[str, float]:
     """The one parameter, and its value, that makes this fault. ``NORMAL`` ends it."""
-    if not isinstance(fault, GpsJump):
-        raise RigError(f"the PX4 adapter cannot inject {fault} yet")
-    if (fault.north_m == 0) == (fault.east_m == 0):
-        raise ValueError(f"a GPS jump goes either north or east: {fault}")
-    return (NORTH, fault.north_m) if fault.north_m else (EAST, fault.east_m)
+    match fault:
+        case GpsLoss():
+            return SATELLITES, 0
+        case GpsJump(north_m=north, east_m=east):
+            if (north == 0) == (east == 0):
+                raise ValueError(f"a GPS jump goes either north or east: {fault}")
+            return (NORTH, north) if north else (EAST, east)
+        case _:
+            raise RigError(f"the PX4 adapter cannot inject {fault} yet")
+
+
+def is_on(name: str, value: float) -> bool:
+    return abs(value - NORMAL[name]) > SMALLEST_CHANGE

@@ -161,7 +161,13 @@ class Link:
         self.command(mavlink.MAV_CMD_DO_SET_MODE, flag, *self.mode_parameters(mode))
         self.wait_for(lambda: self._mode == mode, f"change to mode {mode}", 5.0)
 
-    def set_parameter(self, name: str, value: float, timeout_s: float = 10.0) -> None:
+    def set_parameter(
+        self,
+        name: str,
+        value: float,
+        timeout_s: float = 10.0,
+        kind: int = mavlink.MAV_PARAM_TYPE_REAL32,
+    ) -> None:
         """Set a parameter and wait until the autopilot repeats the value."""
         self._repeat(
             lambda: self._connection.mav.param_set_send(
@@ -169,7 +175,7 @@ class Link:
                 self._connection.target_component,
                 name.encode(),
                 value,
-                mavlink.MAV_PARAM_TYPE_REAL32,
+                kind,
             ),
             lambda m: (
                 m.get_type() == "PARAM_VALUE"

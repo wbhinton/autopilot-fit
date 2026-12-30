@@ -1,0 +1,27 @@
+# PX4. Before the loss the estimator has learnt the wind, and must go on using it (D-025).
+id = "TC-201b"
+title = "GPS lost for 30 s in a loiter, steady wind"
+requirements = ["SYS-FLT-001", "SYS-FLT-002", "SYS-GRD-001", "SYS-GRD-002", "SYS-SCN-003"]
+takeoff_height_m = 100
+settle_s = 40
+start_bearings_deg = [0, 90, 180, 270]
+
+[wind]
+speed_ms = 3
+from_deg = 270
+turbulence_ms = 0      # PX4's simulator has none
+
+[gps_loss]
+loiter_radius_m = 80    # flown at 80 m
+before_s = 70           # a little over one lap, at 9 m/s
+duration_s = 30
+
+[gps_loss.limits]
+noticed_s = 8           # from the loss (guess); PX4's estimator allows itself 7 s, fixed in its code
+regained_s = 5          # from the return (guess)
+distance_m = 40         # from the circle, throughout (guess)
+back_within_m = 10      # of the circle, and staying there (guess)
+back_s = 30             # from the return (guess)
+bank_margin_deg = 10    # over the configured roll limit (guess)
+floor_m = 30
+after_s = 60            # graded this long past the return

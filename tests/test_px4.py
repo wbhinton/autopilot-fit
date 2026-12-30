@@ -1,14 +1,15 @@
 """The PX4 adapter without the simulator: modes, faults and the onboard log."""
 
 import math
+import struct
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from adapters.px4.autopilot import live_truth
-from adapters.px4.faults import EAST, FAULT_NAMES, NORMAL, NORTH, fault_parameter
-from adapters.px4.link import Link
+from adapters.px4.faults import EAST, FAULT_NAMES, NORMAL, NORTH, SATELLITES, fault_parameter
+from adapters.px4.link import Link, as_float_bits
 from adapters.px4.modes import NAV_STATES, SUB_MODES, custom_mode, mode_name, nav_state_name
 from adapters.px4.onboard_log import (
     ATTITUDE,
@@ -148,6 +149,8 @@ def test_faults_from_the_logged_parameters() -> None:
     assert record(changes=jump).faults == (FaultInterval("gps-jump", 2, 7),)
     assert record(changes=[(2 * S, NORTH, -50.0)]).faults == (FaultInterval("gps-jump", 2, None),)
     assert record(changes=[(2 * S, EAST, 0.001)]).faults == ()
+    loss: Changes = [(3 * S, SATELLITES, 0), (8 * S, SATELLITES, 10)]
+    assert record(changes=loss).faults == (FaultInterval("gps-loss", 3, 8),)
 
 
 def test_a_log_without_what_is_graded_is_refused() -> None:
@@ -178,13 +181,18 @@ def test_jump_parameters_and_faults_we_cannot_make() -> None:
     for fault in (GpsJump(), GpsJump(50, 50)):
         with pytest.raises(ValueError):
             fault_parameter(fault)
-    for other in (GpsLoss(), RcLoss(RcSignal.NO_PULSES)):
-        with pytest.raises(RigError):
-            fault_parameter(other)
+    assert fault_parameter(GpsLoss()) == (SATELLITES, 0)
+    with pytest.raises(RigError):
+        fault_parameter(RcLoss(RcSignal.NO_PULSES))
+
+
+def test_an_integer_travels_as_its_bytes() -> None:
+    assert struct.pack("<f", as_float_bits(10)) == struct.pack("<i", 10)
+    assert as_float_bits(0) == 0
 
 
 def test_the_second_receiver_is_there_from_the_start() -> None:
     parameters = own_parameters()
-    assert set(FAULT_NAMES) == {NORTH, EAST}
+    assert set(FAULT_NAMES) == {NORTH, EAST, SATELLITES} == set(NORMAL)
     assert float(parameters[EAST]) == NORMAL[EAST] != 0
     assert parameters["FW_R_LIM"] == "45"  # D-013

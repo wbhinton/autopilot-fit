@@ -10,7 +10,7 @@ from types import TracebackType
 from typing import Any, Self
 
 from adapters.link import mavlink
-from adapters.px4.faults import FAULT_NAMES, NORMAL, fault_parameter
+from adapters.px4.faults import FAULT_NAMES, NORMAL, SATELLITES, fault_parameter
 from adapters.px4.link import Link, connect
 from adapters.px4.modes import custom_mode
 from adapters.px4.onboard_log import WIND_EAST, WIND_NORTH, angles, read_log
@@ -41,6 +41,8 @@ class Px4:
             self._sitl.wait_until_started()
             self._link = Link(connect(self._sitl.port), self._sitl.running)
             self._link.open()
+            self._airborne = False
+            self._waiting_wind: Wind | None = None
             self._watcher = Watcher(watch, live_truth) if watch else None
             if self._watcher:
                 self._link.ask_for({"HIL_STATE_QUATERNION": 25, "GPS_RAW_INT": 5})
@@ -62,8 +64,14 @@ class Px4:
         raise RigError("the PX4 adapter cannot upload missions yet")
 
     def set_wind(self, wind: Wind) -> None:
+        """At once in flight. On the ground it waits until the aircraft is up (D-030):
+        the simulator would push the parked aircraft along, and PX4 then may refuse to arm.
+        """
         if wind.turbulence_ms:
             raise RigError("PX4's simulator has no turbulence")
+        if not self._airborne:
+            self._waiting_wind = wind
+            return
         come_from = math.radians(wind.from_deg)
         self._link.set_parameter(WIND_NORTH, wind.speed_ms * math.cos(come_from))
         self._link.set_parameter(WIND_EAST, wind.speed_ms * math.sin(come_from))
@@ -79,18 +87,27 @@ class Px4:
         self._link.wait_for(
             lambda: self.state().height_m >= NEAR * height_m, "takeoff", TAKEOFF_TIMEOUT_S
         )
+        self._airborne = True
+        if self._waiting_wind is not None:
+            self.set_wind(self._waiting_wind)
 
     def start_fault(self, fault: Fault) -> None:
         name, value = fault_parameter(fault)
-        self._link.set_parameter(name, value)
+        self._set(name, value)
         if self._watcher:
             self._watcher.fault = FAULT_NAMES[name]
 
     def stop_fault(self, fault: Fault) -> None:
         name, _ = fault_parameter(fault)
-        self._link.set_parameter(name, NORMAL[name])
+        self._set(name, NORMAL[name])
         if self._watcher:
             self._watcher.fault = ""
+
+    def _set(self, name: str, value: float) -> None:
+        if name == SATELLITES:
+            self._link.set_integer(name, int(value))
+        else:
+            self._link.set_parameter(name, value)
 
     def finish(self) -> Recording:
         self.close()

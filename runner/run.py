@@ -7,7 +7,7 @@ With ``--live`` the ROS 2 node can show and record it (``ros2/node.py``).
 With ``--smoke``: one flight per scenario, as in GitHub Actions.
 
 Each flight has its own process, port and folder, and a failed one does not stop
-the others. Everything goes to ``runs/<time>/``: ``summary.md``, and per flight
+the others. Everything goes to ``runs/<time>-<autopilot>/``: ``summary.md``, and per flight
 the scenario, ``result.json`` and ``parameters.json``. The simulator's own files
 (``sim/``, about 9 MB) are kept unless the flight passes, or with ``--keep-logs``.
 
@@ -215,7 +215,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         jobs = plan(args.scenarios or sorted(scenarios.glob("*.toml")), args.smoke, args.repeat)
     except ScenarioError as error:
         parser.error(str(error))
-    folder = ROOT / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S")
+    started = datetime.now().strftime("%Y%m%d-%H%M%S")
+    folder = ROOT / "runs" / f"{started}-{args.autopilot}"
     results = run_jobs(
         jobs,
         folder,
