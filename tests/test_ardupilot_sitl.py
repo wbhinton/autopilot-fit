@@ -4,9 +4,11 @@ Checks the rig, not the autopilot: TC-202's limits belong to the grader.
 """
 
 import itertools
+import json
 import math
 import signal
-from concurrent.futures import ThreadPoolExecutor
+import socket
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
@@ -16,6 +18,9 @@ from adapters.ardupilot.autopilot import ArduPlane
 from adapters.ardupilot.faults import METRES_PER_DEG
 from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
 from core.autopilot import GpsJump, LinkSilentError, Mode, Position, Recording, RigError, Truth
+from core.grade import Verdict
+from runner.live import HOST
+from runner.run import ROOT, plan, run_job
 
 pytestmark = pytest.mark.sitl
 JUMP = GpsJump(east_m=50)
@@ -127,3 +132,25 @@ def test_used_run_folder_and_port_are_refused(tmp_path: Path) -> None:
 def test_instance_that_would_wrap_round_is_refused(tmp_path: Path) -> None:
     with pytest.raises(RigError, match="instance 256"):
         Sitl(tmp_path, instance=256)
+
+
+def test_watching_does_not_change_the_verdict(tmp_path: Path) -> None:
+    """SYS-ROS-002: not watched, watched by a stuck listener, and by nobody."""
+    (job,) = plan([ROOT / "scenarios" / "tc-202a.toml"], smoke=True)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as stuck:
+        stuck.bind((HOST, 0))
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as gone:
+            gone.bind((HOST, 0))
+            nobody = gone.getsockname()[1]
+        ports = {"off": None, "stuck": stuck.getsockname()[1], "nobody": nobody}
+        with ProcessPoolExecutor(3) as pool:
+            flights = [
+                pool.submit(run_job, job, tmp_path / n, 252 + i, 6, "", ArduPlane, False, port)
+                for i, (n, port) in enumerate(ports.items())
+            ]
+            off, *watched = [f.result() for f in flights]
+        assert json.loads(stuck.recv(65535))["kind"] == "flight"
+    assert off.verdict is Verdict.PASS, off.reason
+    for grade in watched:
+        assert grade.verdict is off.verdict, grade.reason
+        assert [c.name for c in grade.checks] == [c.name for c in off.checks]

@@ -6,7 +6,7 @@ in the recording (SYS-LNK-004, D-014).
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -156,6 +156,21 @@ class Recording:
     faults: tuple[FaultInterval, ...]
     link_gap_s: float = 0.0  # longest silence on the live link, on the host clock
     mission: tuple[Waypoint, ...] = ()  # as read back from the autopilot
+
+
+@dataclass(frozen=True, slots=True)
+class Live:
+    """A moment of a flight, to look at only. Nothing is graded from it."""
+
+    t_s: float
+    mode: str
+    estimate: Truth  # what the autopilot believes
+    truth: Truth
+    raw_gps: Position | None  # None while the receiver has no fix
+    fault: str  # empty when none is on
+
+
+Watch = Callable[[Live], None]
 
 
 class Autopilot(Protocol):

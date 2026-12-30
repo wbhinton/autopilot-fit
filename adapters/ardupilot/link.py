@@ -66,17 +66,21 @@ class Link:
         self._mode = -1
         self._armed = False
         self.ready_to_arm = False
+        self.on_message: Callable[[Any, State], None] | None = None
         self._height_m = 0.0
         self._lat_deg = self._lon_deg = 0.0
 
     def open(self, timeout_s: float = 30.0) -> None:
         """Wait for the autopilot, then ask for the messages we live on."""
         self.wait_for(lambda: self._mode >= 0, "a heartbeat", timeout_s)
-        for name, hz in RATES_HZ.items():
-            message = getattr(mavlink, f"MAVLINK_MSG_ID_{name}")
-            self.command(mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, message, 1e6 / hz)
+        self.ask_for(RATES_HZ)
         self.wait_for(lambda: self.now_s > 0, "simulation time", timeout_s)
         self.longest_gap_s = 0.0
+
+    def ask_for(self, rates_hz: dict[str, int]) -> None:
+        for name, hz in rates_hz.items():
+            message = getattr(mavlink, f"MAVLINK_MSG_ID_{name}")
+            self.command(mavlink.MAV_CMD_SET_MESSAGE_INTERVAL, message, 1e6 / hz)
 
     def close(self) -> None:
         self._connection.close()
@@ -121,6 +125,8 @@ class Link:
             case "HEARTBEAT" if message.autopilot == mavlink.MAV_AUTOPILOT_ARDUPILOTMEGA:
                 self._mode = message.custom_mode
                 self._armed = bool(message.base_mode & mavlink.MAV_MODE_FLAG_SAFETY_ARMED)
+        if self.on_message is not None:
+            self.on_message(message, self.state())
         return message
 
     def wait_for(self, done: Callable[[], bool], what: str, timeout_s: float) -> None:

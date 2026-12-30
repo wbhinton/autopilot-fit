@@ -10,7 +10,7 @@ from typing import Self
 
 import pytest
 
-from core.autopilot import Fault, LinkSilentError, Mode, Recording, State, Waypoint, Wind
+from core.autopilot import Fault, LinkSilentError, Mode, Recording, State, Watch, Waypoint, Wind
 from core.grade import Check, Grade, Verdict
 from core.scenario import ScenarioError, load_scenario
 from runner.run import exit_code, plan, run_job, run_jobs
@@ -23,7 +23,9 @@ GOOD = (SCENARIOS / "tc-202a.toml").read_text()
 class FakePilot:
     """Flies a circle. Its folder's name decides what goes wrong."""
 
-    def __init__(self, run_dir: Path, instance: int, speedup: int) -> None:
+    def __init__(
+        self, run_dir: Path, instance: int, speedup: int, watch: Watch | None = None
+    ) -> None:
         self.job = run_dir.parent.name
         self.t_s = 0.0
         self.calls: list[tuple[str, float]] = []
@@ -193,7 +195,9 @@ def test_report_shows_the_spread_of_repeats() -> None:
 class CruisingPilot(FakePilot):
     """Flies TC-000 and leaves a log behind."""
 
-    def __init__(self, run_dir: Path, instance: int, speedup: int) -> None:
+    def __init__(
+        self, run_dir: Path, instance: int, speedup: int, watch: Watch | None = None
+    ) -> None:
         super().__init__(run_dir, instance, speedup)
         run_dir.mkdir()
         (run_dir / "log.BIN").write_text("big")

@@ -12,6 +12,30 @@ mypy = "*"
 [pypi-dependencies]
 pymavlink = "==2.4.50"
 
+# ROS 2 has its own Python. Nothing that flies or grades needs it (D-027).
+[feature.ros]
+channels = ["https://prefix.dev/robostack-lyrical", "conda-forge"]
+
+[feature.ros.dependencies]
+ros-lyrical-rclpy = "*"
+ros-lyrical-geometry-msgs = "*"
+ros-lyrical-sensor-msgs = "*"
+ros-lyrical-std-msgs = "*"
+ros-lyrical-rosgraph-msgs = "*"
+ros-lyrical-rosbag2-py = "*"
+ros-lyrical-rosbag2-storage-mcap = "*"
+ros-lyrical-ros2bag = "*"
+ros-lyrical-ros2topic = "*"
+
+[feature.ros.activation.env]
+ROS_AUTOMATIC_DISCOVERY_RANGE = "LOCALHOST"  # nothing on the network
+
+[feature.ros.tasks]
+ros-node = "python -m ros2.node"
+
+[environments]
+ros = { features = ["ros"], no-default-feature = true }
+
 [tasks]
 fetch-sitl = "python -m tools.fetch_sitl"
 fly = "python -m runner.run"

@@ -2,6 +2,7 @@
 
 Run: ``pixi run fly`` for every scenario, or ``pixi run fly scenarios/tc-000.toml ...``
 ``--repeat 5`` flies everything five times.
+With ``--live`` the ROS 2 node can show and record it (``ros2/node.py``).
 With ``--smoke``: one flight per scenario, as in GitHub Actions.
 
 Each flight has its own process, port and folder, and a failed one does not stop
@@ -21,23 +22,30 @@ import shutil
 import subprocess
 import sys
 import traceback
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from typing import Protocol
 
 from adapters.ardupilot.autopilot import ArduPlane
-from core.autopilot import Autopilot, RigError
+from core.autopilot import Autopilot, RigError, Watch
 from core.fly import fly, grade
 from core.grade import Grade, Verdict, grade_error
 from core.scenario import Scenario, ScenarioError, load_scenario
+from runner.live import PORT, Sender
 from runner.summary import Flight, report
 
 ROOT = Path(__file__).resolve().parent.parent
 INSTANCES = 200  # reused in a longer run; the adapter tests use 240 and up
-Pilot = Callable[[Path, int, int], AbstractContextManager[Autopilot]]
+
+
+class Pilot(Protocol):
+    def __call__(
+        self, run_dir: Path, instance: int, speedup: int, watch: Watch | None = None
+    ) -> AbstractContextManager[Autopilot]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,13 +104,19 @@ def run_job(
     commit: str,
     pilot: Pilot,
     keep_logs: bool = False,
+    live_port: int | None = None,
 ) -> Grade:
     """Fly one job. Whatever goes wrong becomes its verdict."""
     folder.mkdir(parents=True)
     shutil.copy(job.source, folder / "scenario.toml")
+    sender = None if live_port is None else Sender(live_port)
+    if sender:
+        sender.flight(folder.parent.name, job.name)
     version = ""
     try:
-        with pilot(folder / "sim", instance, speedup) as autopilot:
+        with pilot(
+            folder / "sim", instance, speedup, sender.sample if sender else None
+        ) as autopilot:
             recording = fly(autopilot, job.scenario, job.start_bearing_deg)
         version = recording.version
         (folder / "parameters.json").write_text(json.dumps(recording.parameters, indent=1))
@@ -125,6 +139,8 @@ def run_job(
     (folder / "result.json").write_text(json.dumps(details, indent=1))
     if result.verdict is Verdict.PASS and not keep_logs:
         shutil.rmtree(folder / "sim", ignore_errors=True)
+    if sender:
+        sender.verdict(result)
     print(f"{job.name:15} {result.verdict:8} {result.reason}", flush=True)
     return result
 
@@ -136,6 +152,7 @@ def run_jobs(
     speedup: int,
     pilot: Pilot = ArduPlane,
     keep_logs: bool = False,
+    live_port: int | None = None,
 ) -> list[Grade]:
     commit = our_commit()
     folder.mkdir(parents=True)
@@ -143,7 +160,15 @@ def run_jobs(
     with ProcessPoolExecutor(parallel) as pool:
         futures = [
             pool.submit(
-                run_job, job, folder / job.name, i % INSTANCES, speedup, commit, pilot, keep_logs
+                run_job,
+                job,
+                folder / job.name,
+                i % INSTANCES,
+                speedup,
+                commit,
+                pilot,
+                keep_logs,
+                live_port,
             )
             for i, job in enumerate(jobs)
         ]
@@ -170,6 +195,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--speedup", type=int, default=6, help="simulator speed")
     parser.add_argument("--repeat", type=int, default=1, help="fly everything this often")
     parser.add_argument("--keep-logs", action="store_true", help="also of flights that pass")
+    parser.add_argument(
+        "--live", action="store_true", help="copy to the ROS 2 node, one flight at a time"
+    )
     parser.add_argument("--smoke", action="store_true", help="one flight per scenario")
     args = parser.parse_args(argv)
     try:
@@ -179,7 +207,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ScenarioError as error:
         parser.error(str(error))
     folder = ROOT / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S")
-    results = run_jobs(jobs, folder, args.jobs, args.speedup, keep_logs=args.keep_logs)
+    results = run_jobs(
+        jobs,
+        folder,
+        1 if args.live else args.jobs,
+        args.speedup,
+        keep_logs=args.keep_logs,
+        live_port=PORT if args.live else None,
+    )
     print(f"{sum(r.verdict is Verdict.PASS for r in results)} of {len(results)} PASS: {folder}")
     return exit_code(results)
 

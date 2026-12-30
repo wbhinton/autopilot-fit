@@ -56,8 +56,8 @@ Verification: T test, D demonstration, I inspection.
 | SYS-TRC-001 | Generate a matrix that flags requirements without a test and tests without a requirement | STK-004 | T | Unit test |
 | SYS-CFG-001 | Fly only the pinned simulator and aircraft parameters: refuse a download whose SHA-256 differs | STK-005 | T | Unit test |
 | SYS-CI-001 | Run a smoke suite in GitHub Actions on every push that changes more than documents (D-019) | STK-005 | D | Actions run |
-| SYS-ROS-001 | Publish truth, autopilot state, faults and verdict as ROS 2 topics, and record them to a bag file | STK-007 | D | TC-000 with ROS on |
-| SYS-ROS-002 | Give the same verdict with the ROS 2 node running, stopped or not installed | STK-003 | T | TC-202 with ROS on and off |
+| SYS-ROS-001 | Publish truth, autopilot state, faults and verdict as ROS 2 topics, and record them to a bag file | STK-007 | D | TC-202 with ROS on; unit tests of the conversion |
+| SYS-ROS-002 | Give the same verdict with the ROS 2 node running, stopped or not installed | STK-003 | T | TC-202 unwatched, with a stuck listener and with none; unit test on imports |
 
 ## Test cases
 
@@ -77,13 +77,13 @@ IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 
 | --- | --- | --- |
 | 1 | ArduPilot SITL, MAVLink adapter, one graded flight | TC-000 and TC-202 graded from one command. **Met 30 Dec 2026** |
 | 2 | Suite and CI | TC-000, TC-001, TC-101, TC-201 and TC-202 run 5 times each unattended, every FAIL is explained, and a smoke suite runs in GitHub Actions. **Met 30 Dec 2026:** 65 of 65 PASS (D-024) |
-| 3 | ROS 2 node | A run is watched live and replayed from a bag, with SYS-ROS-002 shown |
+| 3 | ROS 2 node | A run is watched live and replayed from a bag, with SYS-ROS-002 shown. **Met 30 Dec 2026** (D-027) |
 | 4 | PX4 adapter | TC-000 and TC-202 run on PX4 without changes to `core/` (Q5) |
 
 ## Open questions
 
 - Q1. Answered 30 Dec 2026: ArduPilot's built-in `plane` model (D-008).
-- Q2. ArduPilot: answered 30 Dec 2026, ArduPlane 4.7.3 (D-008). Still open: which ROS 2 distribution, for phase 3.
+- Q2. Answered 30 Dec 2026: ArduPlane 4.7.3 (D-008) and ROS 2 Lyrical (D-027).
 - Q3. Answered 29 Dec 2026: autotest already covers GPS loss well and RC loss partly ([coverage](autotest-coverage.md)). The first graded fault is therefore a GPS position jump (TC-202, D-007).
 - Q4. Answered 30 Dec 2026: pymavlink (D-009).
 - Q5. Can PX4's simulator make the GPS position jump? If not, phase 4 uses TC-201.

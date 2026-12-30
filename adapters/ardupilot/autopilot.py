@@ -8,13 +8,15 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-from adapters.ardupilot.faults import NORMAL, fault_parameter
+from adapters.ardupilot.faults import FAULT_NAMES, NORMAL, fault_parameter
 from adapters.ardupilot.link import Link, connect, mavlink
 from adapters.ardupilot.mission import to_items, to_waypoint
 from adapters.ardupilot.modes import MODES
 from adapters.ardupilot.onboard_log import read_log
 from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
-from core.autopilot import Fault, Mode, Recording, State, Waypoint, Wind
+from adapters.ardupilot.watch import RATES_HZ as WATCH_RATES_HZ
+from adapters.ardupilot.watch import Watcher
+from core.autopilot import Fault, Mode, Recording, State, Watch, Waypoint, Wind
 
 READY_TIMEOUT_S = 90.0  # the estimator needs about 25 s after a start
 TAKEOFF_TIMEOUT_S = 120.0
@@ -24,12 +26,18 @@ NEAR = 0.9  # of the takeoff height
 class ArduPlane:
     """One flight. Use it in a ``with`` block, so that the simulator always stops."""
 
-    def __init__(self, run_dir: Path, instance: int = 0, speedup: int = 4) -> None:
+    def __init__(
+        self, run_dir: Path, instance: int = 0, speedup: int = 4, watch: Watch | None = None
+    ) -> None:
         self._sitl = Sitl(run_dir, instance, speedup)
         try:
             self._mission: tuple[Waypoint, ...] = ()
             self._link = Link(connect(self._sitl.port), self._sitl.running)
             self._link.open()
+            self._watcher = Watcher(watch) if watch else None
+            if self._watcher:
+                self._link.ask_for(WATCH_RATES_HZ)
+                self._link.on_message = self._watcher.see
         except BaseException:
             self._sitl.stop()
             raise
@@ -75,11 +83,16 @@ class ArduPlane:
         )
 
     def start_fault(self, fault: Fault) -> None:
-        self._link.set_parameter(*fault_parameter(fault, HOME_LAT_DEG))
+        name, value = fault_parameter(fault, HOME_LAT_DEG)
+        self._link.set_parameter(name, value)
+        if self._watcher:
+            self._watcher.fault = FAULT_NAMES[name]
 
     def stop_fault(self, fault: Fault) -> None:
         name, _ = fault_parameter(fault, HOME_LAT_DEG)
         self._link.set_parameter(name, NORMAL[name])
+        if self._watcher:
+            self._watcher.fault = ""
 
     def finish(self) -> Recording:
         self.close()
