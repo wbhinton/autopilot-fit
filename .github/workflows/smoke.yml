@@ -15,6 +15,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  adapter:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
+        with:
+          pixi-version: v0.70.2
+          locked: true
+          cache: true
+      - run: pixi run fetch-sitl
+      - run: pixi run test-sitl
+
   smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -29,7 +44,7 @@ jobs:
           cache: true
       - run: pixi run check
       - run: pixi run fetch-sitl
-      - run: pixi run fly --smoke --jobs 3
+      - run: pixi run fly --smoke --jobs 5
       - name: Show the summary
         if: always()
         run: cat runs/*/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "no summary"

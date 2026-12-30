@@ -23,6 +23,7 @@ class Mode(StrEnum):
     TAKEOFF = "takeoff"
     LOITER = "loiter"
     CRUISE = "cruise"
+    RETURN = "return"  # flies home and stays there
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +32,24 @@ class GpsJump:
 
     north_m: float = 0.0
     east_m: float = 0.0
+
+
+class RcSignal(StrEnum):
+    """What a receiver does when it loses its transmitter."""
+
+    NO_PULSES = "no-pulses"
+    LOW_THROTTLE = "low-throttle"  # its failsafe preset
+
+
+@dataclass(frozen=True, slots=True)
+class RcLoss:
+    """The RC link is lost while the fault is on."""
+
+    signal: RcSignal
+
+
+Fault = GpsJump | RcLoss
+GPS_JUMP, RC_LOSS = "gps-jump", "rc-loss"  # their names in a recording
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,12 +109,15 @@ class Recording:
     parameters: dict[str, float]  # as they were when the log began
     roll_limit_deg: float  # configured in the autopilot
     min_airspeed_ms: float  # configured in the autopilot
+    rc_timeout_s: float  # configured: RC silence before it is a failsafe
+    return_timeout_s: float  # configured: RC loss before the return home
     truth: tuple[Truth, ...]
     true_airspeed: tuple[Airspeed, ...]
     raw_gps: tuple[Position, ...]  # what the GPS receiver told the autopilot
     estimate: tuple[Position, ...]  # where the autopilot believes it is
     modes: tuple[Event, ...]  # a ``Mode`` value, or the autopilot's own name
     messages: tuple[Event, ...]
+    rc_failsafes_s: tuple[float, ...]  # when the autopilot reported the RC link lost
     faults: tuple[FaultInterval, ...]
     link_gap_s: float = 0.0  # longest silence on the live link, on the host clock
 
@@ -112,9 +134,9 @@ class Autopilot(Protocol):
 
     def set_mode(self, mode: Mode) -> None: ...
 
-    def start_fault(self, fault: GpsJump) -> None: ...
+    def start_fault(self, fault: Fault) -> None: ...
 
-    def stop_fault(self, fault: GpsJump) -> None: ...
+    def stop_fault(self, fault: Fault) -> None: ...
 
     def finish(self) -> Recording:
         """End the simulation and return what it recorded."""

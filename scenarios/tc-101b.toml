@@ -1,0 +1,18 @@
+# The throttle channel falls below THR_FS_VALUE (D-020).
+id = "TC-101b"
+title = "RC link lost in cruise for good: the receiver sends its failsafe preset"
+requirements = ["SYS-FLT-001", "SYS-FLT-002", "SYS-GRD-001", "SYS-GRD-002"]
+takeoff_height_m = 100
+settle_s = 30           # cruising away from home
+
+[rc_loss]
+signal = "low-throttle"
+
+[rc_loss.limits]
+report_margin_s = 0.5   # over the configured RC timeout (guess)
+return_margin_s = 0.5   # over the configured time to the return home (guess)
+arrive_s = 60           # from the loss (guess); about 40 s flown
+arrive_radius_m = 150   # and stays inside; the circle flown at home is 97 m
+bank_margin_deg = 10    # over the configured roll limit (guess)
+floor_m = 30
+watch_s = 90            # graded this long from the loss

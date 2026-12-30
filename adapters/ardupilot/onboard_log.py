@@ -8,7 +8,7 @@ from typing import Any
 
 from pymavlink import DFReader
 
-from adapters.ardupilot.faults import GLITCH_PARAMETERS
+from adapters.ardupilot.faults import FAULT_NAMES
 from adapters.ardupilot.modes import mode_name
 from core.autopilot import (
     Airspeed,
@@ -20,6 +20,8 @@ from core.autopilot import (
     Truth,
 )
 
+RC_FAILSAFE_MESSAGE = "Throttle failsafe on"  # sent for missing pulses too
+CONFIGURED = ("ROLL_LIMIT_DEG", "AIRSPEED_MIN", "RC_FS_TIMEOUT", "FS_LONG_TIMEOUT")
 TYPES = ("SIM", "SIM2", "GPS", "POS", "MODE", "MSG", "PARM", "VER")
 
 
@@ -47,8 +49,8 @@ def to_recording(messages: Iterable[Any]) -> Recording:
     texts: list[Event] = []
     faults: list[FaultInterval] = []
     ground_m: float | None = None
-    glitch = dict.fromkeys(GLITCH_PARAMETERS, 0.0)
-    fault_start: float | None = None
+    values = dict.fromkeys(FAULT_NAMES, 0.0)
+    started: dict[str, float] = {}
 
     for m in messages:
         t = m.TimeUS / 1e6
@@ -71,30 +73,32 @@ def to_recording(messages: Iterable[Any]) -> Recording:
                 version = m.FWS
             case "PARM":
                 parameters.setdefault(m.Name, m.Value)
-                if m.Name in glitch:
-                    glitch[m.Name] = m.Value
-                    on = any(glitch.values())
-                    if on and fault_start is None:
-                        fault_start = t
-                    elif not on and fault_start is not None:
-                        faults.append(FaultInterval("gps-jump", fault_start, t))
-                        fault_start = None
-    if fault_start is not None:
-        faults.append(FaultInterval("gps-jump", fault_start, None))
+                if (fault := FAULT_NAMES.get(m.Name)) is not None:
+                    values[m.Name] = m.Value
+                    on = any(v for n, v in values.items() if FAULT_NAMES[n] == fault)
+                    if on:
+                        started.setdefault(fault, t)
+                    elif fault in started:
+                        faults.append(FaultInterval(fault, started.pop(fault), t))
+    faults += [FaultInterval(fault, t, None) for fault, t in started.items()]
     if not (version and truth and airspeed and raw_gps and estimate):
         raise RigError("the onboard log has no version, truth, raw GPS or estimate")
-    if missing := {"ROLL_LIMIT_DEG", "AIRSPEED_MIN"} - parameters.keys():
+    if missing := set(CONFIGURED) - parameters.keys():
         raise RigError(f"the onboard log has no {sorted(missing)}")
+    roll_limit, min_airspeed, rc_timeout, return_timeout = (parameters[n] for n in CONFIGURED)
     return Recording(
-        version,
-        parameters,
-        parameters["ROLL_LIMIT_DEG"],
-        parameters["AIRSPEED_MIN"],
-        tuple(truth),
-        tuple(airspeed),
-        tuple(raw_gps),
-        tuple(estimate),
-        tuple(modes),
-        tuple(texts),
-        tuple(faults),
+        version=version,
+        parameters=parameters,
+        roll_limit_deg=roll_limit,
+        min_airspeed_ms=min_airspeed,
+        rc_timeout_s=rc_timeout,
+        return_timeout_s=return_timeout,
+        truth=tuple(truth),
+        true_airspeed=tuple(airspeed),
+        raw_gps=tuple(raw_gps),
+        estimate=tuple(estimate),
+        modes=tuple(modes),
+        messages=tuple(texts),
+        rc_failsafes_s=tuple(m.t_s for m in texts if m.text == RC_FAILSAFE_MESSAGE),
+        faults=tuple(faults),
     )

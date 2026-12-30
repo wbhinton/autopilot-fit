@@ -9,9 +9,11 @@ from core.grade import (
     CruiseLimits,
     Grade,
     JumpCase,
+    RcLossCase,
     bearing_off_deg,
     grade_cruise,
     grade_jump,
+    grade_rc_loss,
 )
 from core.scenario import Scenario
 
@@ -27,6 +29,11 @@ def fly(autopilot: Autopilot, scenario: Scenario, start_bearing_deg: float | Non
         case CruiseLimits(duration_s=duration_s):
             autopilot.set_mode(Mode.CRUISE)
             _wait(autopilot, scenario.settle_s + duration_s + SPARE_S)
+        case RcLossCase(loss=loss, limits=rc_limits):
+            autopilot.set_mode(Mode.CRUISE)
+            _wait(autopilot, scenario.settle_s)
+            autopilot.start_fault(loss)  # for good
+            _wait(autopilot, rc_limits.watch_s + SPARE_S)
         case JumpCase(jump=jump, duration_s=duration_s, limits=limits):
             autopilot.set_mode(Mode.LOITER)
             _wait(autopilot, scenario.settle_s)
@@ -38,9 +45,13 @@ def fly(autopilot: Autopilot, scenario: Scenario, start_bearing_deg: float | Non
 
 
 def grade(recording: Recording, scenario: Scenario, start_bearing_deg: float | None) -> Grade:
-    if isinstance(scenario.test, CruiseLimits):
-        return grade_cruise(recording, scenario.test)
-    return grade_jump(recording, scenario.test, start_bearing_deg)
+    match scenario.test:
+        case CruiseLimits():
+            return grade_cruise(recording, scenario.test)
+        case RcLossCase():
+            return grade_rc_loss(recording, scenario.test)
+        case JumpCase():
+            return grade_jump(recording, scenario.test, start_bearing_deg)
 
 
 def _wait(autopilot: Autopilot, seconds: float) -> None:

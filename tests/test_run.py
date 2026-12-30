@@ -8,7 +8,7 @@ from typing import Self
 
 import pytest
 
-from core.autopilot import GpsJump, LinkSilentError, Mode, Recording, State
+from core.autopilot import Fault, LinkSilentError, Mode, Recording, State
 from core.grade import Grade, Verdict
 from core.scenario import ScenarioError, load_scenario
 from runner.run import exit_code, plan, run_jobs
@@ -54,12 +54,12 @@ class FakePilot:
 
     def set_mode(self, mode: Mode) -> None: ...
 
-    def start_fault(self, fault: GpsJump) -> None:
+    def start_fault(self, fault: Fault) -> None:
         wanted = float(self.job[-3:])
         assert abs((self.bearing() - wanted + 180) % 360 - 180) < 3
         self.calls.append(("start", self.t_s))
 
-    def stop_fault(self, fault: GpsJump) -> None:
+    def stop_fault(self, fault: Fault) -> None:
         self.calls.append(("stop", self.t_s))
 
     def finish(self) -> Recording:
@@ -95,15 +95,15 @@ def test_exit_codes() -> None:
     assert exit_code([good, bad, void]) == 2
 
 
-def test_the_scenarios_of_phase_1() -> None:
+def test_all_scenarios() -> None:
     names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")))]
-    assert len(names) == 9
+    assert len(names) == 11
     assert names[0] == "TC-000"
 
 
 def test_smoke_flies_each_scenario_once() -> None:
     names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")), smoke=True)]
-    assert names == ["TC-000", "TC-202a-000", "TC-202b-000"]
+    assert names == ["TC-000", "TC-101a", "TC-101b", "TC-202a-000", "TC-202b-000"]
 
 
 @pytest.mark.parametrize(
@@ -130,3 +130,14 @@ def test_a_wrong_scenario_file_is_refused(tmp_path: Path, old: str, new: str, me
 def test_made_up_circle_is_where_the_fake_flies() -> None:
     state = FakePilot(Path("x/y"), 0, 1).state()
     assert (state.lat_deg, state.lon_deg) == pytest.approx((LAT + RADIUS / 111319.49, LON))
+
+
+@pytest.mark.parametrize(
+    ("old", "new"), [("no-pulses", "no-puls"), ("signal", "sign"), ("arrive_s", "arive_s")]
+)
+def test_a_wrong_rc_loss_is_refused(tmp_path: Path, old: str, new: str) -> None:
+    text = (SCENARIOS / "tc-101a.toml").read_text()
+    path = tmp_path / "bad.toml"
+    path.write_text(text.replace(old, new))
+    with pytest.raises(ScenarioError):
+        load_scenario(path)

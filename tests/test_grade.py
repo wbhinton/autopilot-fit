@@ -76,12 +76,15 @@ def loiter(jump_m: float = 50.0, end: float = END, radius: float = RADIUS) -> Re
         parameters={},
         roll_limit_deg=45,
         min_airspeed_ms=10,
+        rc_timeout_s=1,
+        return_timeout_s=5,
         truth=tuple(Truth(p.t_s, p.lat_deg, p.lon_deg, 100, 38, 2, 0) for p in path),
         true_airspeed=tuple(Airspeed(p.t_s, SPEED) for p in path),
         raw_gps=tuple(moved(p, jump_m if START <= p.t_s < end else 0) for p in path[::5]),
         estimate=tuple(path),
         modes=(Event(0, Mode.LOITER),),
         messages=(),
+        rc_failsafes_s=(),
         faults=(FaultInterval("gps-jump", START, end),),
     )
 

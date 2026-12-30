@@ -5,9 +5,9 @@ from typing import Any
 
 import pytest
 
-from adapters.ardupilot.faults import EAST, NORTH, jump_parameter
+from adapters.ardupilot.faults import EAST, NORTH, RC_FAIL, fault_parameter, jump_parameter
 from adapters.ardupilot.onboard_log import to_recording
-from core.autopilot import FaultInterval, GpsJump, Mode, RigError
+from core.autopilot import FaultInterval, GpsJump, Mode, RcLoss, RcSignal, RigError
 
 
 def row(kind: str, t: float, **fields: Any) -> SimpleNamespace:
@@ -23,6 +23,8 @@ FLIGHT = [
     row("PARM", 0, Name=EAST, Value=0.0),
     row("PARM", 0, Name="ROLL_LIMIT_DEG", Value=45.0),
     row("PARM", 0, Name="AIRSPEED_MIN", Value=10.0),
+    row("PARM", 0, Name="RC_FS_TIMEOUT", Value=1.0),
+    row("PARM", 0, Name="FS_LONG_TIMEOUT", Value=5.0),
     row("MODE", 0, ModeNum=12),
     sim(0, 584.0),
     row("SIM2", 0, As=22.0),
@@ -71,3 +73,18 @@ def test_jump_in_metres_becomes_degrees() -> None:
 def test_diagonal_or_empty_jump_is_refused(jump: GpsJump) -> None:
     with pytest.raises(ValueError):
         jump_parameter(jump, 0)
+
+
+def test_rc_loss_and_its_failsafe_report() -> None:
+    name, value = fault_parameter(RcLoss(RcSignal.LOW_THROTTLE), 0)
+    rows = [
+        row("PARM", 20, Name=name, Value=value),
+        row("MSG", 20.2, Message="Throttle failsafe on"),
+        row("MODE", 25, ModeNum=11),
+    ]
+    recording = to_recording([*FLIGHT, *rows])
+    assert name == RC_FAIL
+    assert recording.faults == (FaultInterval("rc-loss", 20, None),)
+    assert recording.rc_failsafes_s == (20.2,)
+    assert recording.modes[-1].text == Mode.RETURN
+    assert (recording.rc_timeout_s, recording.return_timeout_s) == (1, 5)

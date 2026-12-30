@@ -7,12 +7,13 @@ become a default.
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
 
-from core.autopilot import GpsJump
-from core.grade import CruiseLimits, JumpCase, JumpLimits
+from core.autopilot import GpsJump, RcLoss, RcSignal
+from core.grade import CruiseLimits, JumpCase, JumpLimits, RcLossCase, RcLossLimits
 
 
 class ScenarioError(Exception):
@@ -26,26 +27,33 @@ class Scenario:
     requirements: tuple[str, ...]
     takeoff_height_m: float
     settle_s: float  # after the mode change, before anything is measured
-    test: CruiseLimits | JumpCase
+    test: CruiseLimits | JumpCase | RcLossCase
     start_bearings_deg: tuple[float, ...] = ()  # a jump test flies once from each
 
 
 def load_scenario(path: Path) -> Scenario:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-        cruise, jump = data.pop("cruise", None), data.pop("gps_jump", None)
-        if (cruise is None) == (jump is None):
-            raise ScenarioError("needs one of [cruise] and [gps_jump]")
-        test = _exact(CruiseLimits, cruise) if jump is None else _jump(jump)
+        kinds = [kind for kind in TESTS if kind in data]
+        if len(kinds) != 1:
+            raise ScenarioError(f"needs one of {', '.join(f'[{kind}]' for kind in TESTS)}")
+        test = TESTS[kinds[0]](data.pop(kinds[0]))
         bearings = tuple(data.pop("start_bearings_deg", ()))
-        if bool(bearings) != (jump is not None):
+        if bool(bearings) != isinstance(test, JumpCase):
             raise ScenarioError("start_bearings_deg goes with [gps_jump], and only there")
         requirements = tuple(data.pop("requirements", ()))
         if not requirements:
             raise ScenarioError("names no requirement")
         return Scenario(**data, requirements=requirements, test=test, start_bearings_deg=bearings)
-    except (ScenarioError, TypeError, OSError, tomllib.TOMLDecodeError) as error:
+    except (ScenarioError, TypeError, ValueError, OSError) as error:
         raise ScenarioError(f"{path}: {error}") from error
+
+
+def _rc_loss(table: dict[str, Any]) -> RcLossCase:
+    limits = _exact(RcLossLimits, table.pop("limits", {}))
+    if table.keys() != {"signal"}:
+        raise ScenarioError("[rc_loss] needs signal, and only that")
+    return RcLossCase(RcLoss(RcSignal(table["signal"])), limits)
 
 
 def _jump(table: dict[str, Any]) -> JumpCase:
@@ -62,3 +70,10 @@ def _exact[T](kind: type[T], table: dict[str, Any]) -> T:
     if wanted != table.keys():
         raise ScenarioError(f"{kind.__name__}: check {sorted(wanted ^ table.keys())}")
     return kind(**table)
+
+
+TESTS: dict[str, Callable[[dict[str, Any]], CruiseLimits | JumpCase | RcLossCase]] = {
+    "cruise": lambda table: _exact(CruiseLimits, table),
+    "gps_jump": _jump,
+    "rc_loss": _rc_loss,
+}

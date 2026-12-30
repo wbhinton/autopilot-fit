@@ -23,7 +23,18 @@ from dataclasses import astuple, dataclass, field
 from enum import StrEnum
 from itertools import pairwise
 
-from core.autopilot import GpsJump, LinkSilentError, Mode, Position, Recording, RigError, Truth
+from core.autopilot import (
+    GPS_JUMP,
+    RC_LOSS,
+    GpsJump,
+    LinkSilentError,
+    Mode,
+    Position,
+    RcLoss,
+    Recording,
+    RigError,
+    Truth,
+)
 from core.geometry import Plane, Point, fit_circle
 
 
@@ -91,6 +102,25 @@ class CruiseLimits:
     estimate_error_m: float  # (guess)
 
 
+@dataclass(frozen=True, slots=True)
+class RcLossLimits:
+    """TC-101 (D-020). Times are from the loss."""
+
+    report_margin_s: float  # over the configured RC timeout
+    return_margin_s: float  # over the configured time to the return home
+    arrive_s: float
+    arrive_radius_m: float  # around home; once inside, it must stay
+    bank_margin_deg: float  # over the configured roll limit
+    floor_m: float
+    watch_s: float
+
+
+@dataclass(frozen=True, slots=True)
+class RcLossCase:
+    loss: RcLoss
+    limits: RcLossLimits
+
+
 # What makes a run a test at all.
 MAX_GAP_S = 0.5  # in truth, and MAX_GPS_GAP_S in the raw GPS
 MAX_GPS_GAP_S = 1.0
@@ -102,6 +132,8 @@ BEFORE_S = 30.0  # of steady loiter before the jump: a little over one lap
 STEADY_M = 5.0  # truth this close to one circle is a steady loiter
 START_TOLERANCE_DEG = 15.0  # around the wanted starting point
 MIN_ARC = 0.9  # of a lap, seen before the jump
+CRUISE_S = 10.0  # in cruise before the RC loss
+MIN_AWAY = 2.0  # arrival radii from home at the RC loss, or there is no way home to fly
 
 
 def grade_error(error: RigError) -> Grade:
@@ -145,24 +177,13 @@ def grade_jump(
 
     stop = end + limits.after_s
     truth = _between(recording.truth, start, stop)
-    airspeed = [a.ms for a in recording.true_airspeed if start <= a.t_s <= stop]
     checks = [
         Check.at_most(
-            "peak bank, deg",
-            max(abs(t.roll_deg) for t in truth),
-            recording.roll_limit_deg + limits.bank_margin_deg,
-        ),
-        Check.at_most(
             "furthest from the circle, m",
-            max(circle.distance(_point(plane, t)) for t in truth),
+            max((circle.distance(_point(plane, t)) for t in truth), default=math.inf),
             limits.distance_m,
         ),
-        Check.at_least("lowest height, m", min(t.height_m for t in truth), limits.floor_m),
-        Check.at_least(
-            "lowest airspeed, m/s",
-            min(airspeed, default=-math.inf),
-            recording.min_airspeed_ms,
-        ),
+        *_envelope(recording, start, stop, limits.bank_margin_deg, limits.floor_m),
     ]
     facts = {
         "circle radius, m": circle.radius_m,
@@ -171,6 +192,62 @@ def grade_jump(
             abs(t.roll_deg) for t in _between(recording.truth, start - BEFORE_S, start)
         ),
         "largest estimate error, m": _largest_error(recording, plane, start, stop),
+    }
+    return _judge(recording, checks, facts, start, stop)
+
+
+def grade_rc_loss(recording: Recording, case: RcLossCase) -> Grade:
+    """TC-101: the RC link is lost in cruise and does not come back."""
+    if (broken := _unusable(recording)) is not None:
+        return broken
+    limits = case.limits
+    plane = Plane(recording.truth[0].lat_deg, recording.truth[0].lon_deg)  # home
+    try:
+        if [f.name for f in recording.faults] != [RC_LOSS]:
+            raise _InvalidError(f"{len(recording.faults)} faults were injected, not one RC loss")
+        fault = recording.faults[0]
+        if fault.end_s is not None:
+            raise _InvalidError("the RC link came back")
+        start = fault.start_s
+        _need_mode(recording, Mode.CRUISE, start - CRUISE_S, start)
+        if any(t < start for t in recording.rc_failsafes_s):
+            raise _InvalidError("an RC failsafe was reported before the loss")
+        stop = start + limits.watch_s
+        track = [
+            (t.t_s - start, math.hypot(*_point(plane, t)))
+            for t in _between(recording.truth, start, stop)
+        ]
+        if not track or track[0][1] < MIN_AWAY * limits.arrive_radius_m:
+            raise _InvalidError("too close to home at the loss")
+    except _InvalidError as error:
+        return Grade(Verdict.INVALID, str(error))
+
+    reported = min((t - start for t in recording.rc_failsafes_s), default=math.inf)
+    returned = min(
+        (m.t_s - start for m in recording.modes if m.text == Mode.RETURN and m.t_s >= start),
+        default=math.inf,
+    )
+    arrived = min((t for t, away in track if away <= limits.arrive_radius_m), default=math.inf)
+    checks = [
+        Check.at_most(
+            "failsafe reported after, s", reported, recording.rc_timeout_s + limits.report_margin_s
+        ),
+        Check.at_most(
+            "return home begun after, s",
+            returned,
+            recording.return_timeout_s + limits.return_margin_s,
+        ),
+        Check.at_most("home after, s", arrived, limits.arrive_s),
+        Check.at_most(
+            "furthest from home once there, m",
+            max((away for t, away in track if t >= arrived), default=math.inf),
+            limits.arrive_radius_m,
+        ),
+        *_envelope(recording, start, stop, limits.bank_margin_deg, limits.floor_m),
+    ]
+    facts = {
+        "distance from home at the loss, m": track[0][1],
+        "furthest from home, m": max(away for _, away in track),
     }
     return _judge(recording, checks, facts, start, stop)
 
@@ -201,6 +278,29 @@ def grade_cruise(recording: Recording, limits: CruiseLimits) -> Grade:
     return _judge(recording, checks, {}, start, stop)
 
 
+def _envelope(
+    recording: Recording, start: float, stop: float, bank_margin_deg: float, floor_m: float
+) -> list[Check]:
+    """The limits every fault test shares."""
+    truth = _between(recording.truth, start, stop)
+    airspeed = [a.ms for a in recording.true_airspeed if start <= a.t_s <= stop]
+    return [
+        Check.at_most(
+            "peak bank, deg",
+            max((abs(t.roll_deg) for t in truth), default=math.inf),
+            recording.roll_limit_deg + bank_margin_deg,
+        ),
+        Check.at_least(
+            "lowest height, m", min((t.height_m for t in truth), default=-math.inf), floor_m
+        ),
+        Check.at_least(
+            "lowest airspeed, m/s",
+            min(airspeed, default=-math.inf),
+            recording.min_airspeed_ms,
+        ),
+    ]
+
+
 def _judge(
     recording: Recording,
     checks: Sequence[Check],
@@ -229,7 +329,13 @@ def _unusable(recording: Recording) -> Grade | None:
         *map(astuple, recording.true_airspeed),
         *map(astuple, recording.raw_gps),
         *map(astuple, recording.estimate),
-        (recording.roll_limit_deg, recording.min_airspeed_ms, recording.link_gap_s),
+        (
+            recording.roll_limit_deg,
+            recording.min_airspeed_ms,
+            recording.rc_timeout_s,
+            recording.return_timeout_s,
+            recording.link_gap_s,
+        ),
     )
     if not all(math.isfinite(x) for row in numbers for x in row):
         return Grade(Verdict.ERROR, "the recording holds a number that is not finite")
@@ -249,6 +355,8 @@ def _fault_times(recording: Recording, case: JumpCase) -> tuple[float, float]:
     if len(recording.faults) != 1:
         raise _InvalidError(f"{len(recording.faults)} faults were injected, not one")
     fault = recording.faults[0]
+    if fault.name != GPS_JUMP:
+        raise _InvalidError(f"the fault was {fault.name}")
     if fault.end_s is None:
         raise _InvalidError("the jump never ended")
     lasted = fault.end_s - fault.start_s

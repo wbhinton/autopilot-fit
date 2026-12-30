@@ -7,12 +7,12 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
-from adapters.ardupilot.faults import jump_parameter
+from adapters.ardupilot.faults import fault_parameter
 from adapters.ardupilot.link import Link, connect, mavlink
 from adapters.ardupilot.modes import MODES
 from adapters.ardupilot.onboard_log import read_log
 from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
-from core.autopilot import GpsJump, Mode, Recording, State
+from core.autopilot import Fault, Mode, Recording, State
 
 READY_TIMEOUT_S = 90.0  # the estimator needs about 25 s after a start
 TAKEOFF_TIMEOUT_S = 120.0
@@ -50,11 +50,11 @@ class ArduPlane:
             lambda: self.state().height_m >= NEAR * height_m, "takeoff", TAKEOFF_TIMEOUT_S
         )
 
-    def start_fault(self, fault: GpsJump) -> None:
-        self._link.set_parameter(*jump_parameter(fault, HOME_LAT_DEG))
+    def start_fault(self, fault: Fault) -> None:
+        self._link.set_parameter(*fault_parameter(fault, HOME_LAT_DEG))
 
-    def stop_fault(self, fault: GpsJump) -> None:
-        name, _ = jump_parameter(fault, HOME_LAT_DEG)
+    def stop_fault(self, fault: Fault) -> None:
+        name, _ = fault_parameter(fault, HOME_LAT_DEG)
         self._link.set_parameter(name, 0.0)
 
     def finish(self) -> Recording:
