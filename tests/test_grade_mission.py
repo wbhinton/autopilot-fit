@@ -13,7 +13,7 @@ from tests.test_grade import SCENARIOS, at, broken, cut
 
 
 def _case() -> MissionCase:
-    test = load_scenario(SCENARIOS / "tc-001.toml").test
+    test = load_scenario(SCENARIOS / "tc-001a.toml").test
     assert isinstance(test, MissionCase)
     return test
 

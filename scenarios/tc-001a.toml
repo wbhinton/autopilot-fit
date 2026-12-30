@@ -1,0 +1,23 @@
+# Can we give the autopilot a mission, and does it fly that one? (SYS-LNK-001)
+id = "TC-001a"
+title = "Mission with four waypoints and a climb, calm air"
+requirements = ["SYS-LNK-001", "SYS-GRD-001"]
+takeoff_height_m = 100
+settle_s = 0
+
+[mission]
+# From home. The takeoff runs north, so the first leg goes on in that direction.
+waypoints = [
+    { north_m = 900, east_m = 0, height_m = 100 },
+    { north_m = 900, east_m = 500, height_m = 120 },
+    { north_m = 300, east_m = 500, height_m = 120 },
+    { north_m = 300, east_m = -200, height_m = 100 },
+]
+
+[mission.limits]
+read_back_m = 0.1       # each waypoint, against what we sent
+reach_m = 30            # in plan (guess); 13 m flown, ArduPlane accepts 50 m
+height_error_m = 15     # when closest to a waypoint (guess)
+complete_s = 150        # all waypoints, from the start of the mission (guess)
+bank_margin_deg = 10    # over the configured roll limit (guess)
+floor_m = 30

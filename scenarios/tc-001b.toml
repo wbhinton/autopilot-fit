@@ -1,9 +1,14 @@
-# Can we give the autopilot a mission, and does it fly that one? (SYS-LNK-001)
-id = "TC-001"
-title = "Mission with four waypoints and a climb"
-requirements = ["SYS-LNK-001", "SYS-GRD-001"]
+# TC-001a in wind (D-026).
+id = "TC-001b"
+title = "Mission with four waypoints and a climb, wind with gusts"
+requirements = ["SYS-LNK-001", "SYS-GRD-001", "SYS-SCN-003"]
 takeoff_height_m = 100
 settle_s = 0
+
+[wind]
+speed_ms = 8
+from_deg = 270
+turbulence_ms = 2
 
 [mission]
 # From home. The takeoff runs north, so the first leg goes on in that direction.

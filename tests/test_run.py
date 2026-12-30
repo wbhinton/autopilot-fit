@@ -106,7 +106,7 @@ def test_exit_codes() -> None:
 
 def test_all_scenarios() -> None:
     names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")))]
-    assert len(names) == 15
+    assert len(names) == 26
     assert names[0] == "TC-000"
 
 
@@ -114,14 +114,19 @@ def test_smoke_flies_each_scenario_once() -> None:
     names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")), smoke=True)]
     assert names == [
         "TC-000",
-        "TC-001",
+        "TC-001a",
+        "TC-001b",
         "TC-101a",
         "TC-101b",
+        "TC-101c",
+        "TC-101d",
         "TC-201a-000",
         "TC-201b-000",
         "TC-201c-000",
         "TC-202a-000",
         "TC-202b-000",
+        "TC-202c-000",
+        "TC-202d-000",
     ]
 
 

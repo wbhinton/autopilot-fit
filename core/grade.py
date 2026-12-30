@@ -124,6 +124,7 @@ class RcLossLimits:
 
 @dataclass(frozen=True, slots=True)
 class RcLossCase:
+    loiter_radius_m: float  # around home
     loss: RcLoss
     limits: RcLossLimits
 

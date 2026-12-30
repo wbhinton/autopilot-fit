@@ -1,0 +1,24 @@
+# TC-101a in wind (D-026).
+id = "TC-101c"
+title = "RC link lost in cruise for good, in wind: the receiver stops sending"
+requirements = ["SYS-FLT-001", "SYS-FLT-002", "SYS-GRD-001", "SYS-GRD-002", "SYS-SCN-003"]
+takeoff_height_m = 100
+settle_s = 30           # cruising away from home
+
+[wind]
+speed_ms = 8
+from_deg = 270
+turbulence_ms = 2
+
+[rc_loss]
+loiter_radius_m = 150   # at home; the wind blows an 80 m circle out of shape
+signal = "no-pulses"
+
+[rc_loss.limits]
+report_margin_s = 0.5   # over the configured RC timeout (guess)
+return_margin_s = 0.5   # over the configured time to the return home (guess)
+arrive_s = 60           # from the loss (guess); about 31 s flown
+arrive_radius_m = 220   # and stays inside (guess); the circle is flown at 167 m
+bank_margin_deg = 10    # over the configured roll limit (guess)
+floor_m = 30
+watch_s = 90            # graded this long from the loss

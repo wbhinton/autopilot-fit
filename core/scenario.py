@@ -86,9 +86,9 @@ def _mission(table: dict[str, Any]) -> MissionCase:
 
 def _rc_loss(table: dict[str, Any]) -> RcLossCase:
     limits = _exact(RcLossLimits, table.pop("limits", {}))
-    if table.keys() != {"signal"}:
-        raise ScenarioError("[rc_loss] needs signal, and only that")
-    return RcLossCase(RcLoss(RcSignal(table["signal"])), limits)
+    if table.keys() != {"signal", "loiter_radius_m"}:
+        raise ScenarioError("[rc_loss] needs signal and loiter_radius_m, and only those")
+    return RcLossCase(table["loiter_radius_m"], RcLoss(RcSignal(table["signal"])), limits)
 
 
 def _jump(table: dict[str, Any]) -> JumpCase:

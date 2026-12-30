@@ -1,0 +1,27 @@
+# TC-202b in wind (D-026).
+id = "TC-202d"
+title = "GPS position jumps 50 m east for 15 s in a loiter, in wind"
+requirements = [
+    "SYS-FLT-001", "SYS-FLT-002", "SYS-GRD-001", "SYS-GRD-002", "SYS-LNK-004",
+    "SYS-SCN-003",
+]
+takeoff_height_m = 100
+settle_s = 40
+start_bearings_deg = [0, 90, 180, 270]  # from the centre of the circle; one flight each
+
+[wind]
+speed_ms = 8
+from_deg = 270
+turbulence_ms = 2
+
+[gps_jump]
+loiter_radius_m = 150   # flown at 167 m; 80 m does not hold in wind
+before_s = 60           # a little over one lap
+east_m = 50
+duration_s = 15
+
+[gps_jump.limits]
+distance_m = 60
+bank_margin_deg = 10    # over the configured roll limit (guess)
+floor_m = 30
+after_s = 30

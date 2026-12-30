@@ -34,7 +34,7 @@ SEARCH_S = 120.0  # to reach the starting point: several laps
 def fly(autopilot: Autopilot, scenario: Scenario, start_bearing_deg: float | None) -> Recording:
     if scenario.wind != CALM:
         autopilot.set_wind(scenario.wind)
-    if isinstance(scenario.test, GpsLossCase | JumpCase):
+    if isinstance(scenario.test, GpsLossCase | JumpCase | RcLossCase):
         autopilot.set_loiter_radius(scenario.test.loiter_radius_m)
     if isinstance(scenario.test, MissionCase):
         autopilot.upload_mission(scenario.test.waypoints)
