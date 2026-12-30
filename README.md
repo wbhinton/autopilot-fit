@@ -24,6 +24,7 @@ It is the sister project of [INAV-FIT](https://github.com/wbhinton/INAV-FIT), wh
 ## Documents
 
 - [Requirements, test cases and roadmap](docs/requirements.md) (draft)
+- [What ArduPilot's autotest already covers](docs/autotest-coverage.md)
 - [Decision log](docs/decisions.md)
 
 ## License

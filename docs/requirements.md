@@ -43,18 +43,18 @@ Verification: T test, D demonstration, I inspection.
 | SYS-LNK-001 | Arm, change mode, upload a mission and read it back over MAVLink | STK-001 | T | TC-001 |
 | SYS-LNK-002 | Stamp every received message with one monotonic host clock, and end a run as INVALID when the link is silent for 2 s (guess) | STK-003 | T | TC-000 |
 | SYS-LNK-003 | Keep autopilot-specific code inside its adapter; `core/` imports neither MAVLink nor ROS | STK-006 | T | Unit test on imports |
-| SYS-FLT-001 | Start and end a fault at a scripted time after the aircraft is established, within 0.2 s (guess) | STK-002 | T | TC-201 |
-| SYS-FLT-002 | Inject faults through the simulator's own interfaces, and leave truth untouched | STK-002 | T | TC-201 |
+| SYS-FLT-001 | Start and end a fault at a scripted time after the aircraft is established, within 0.2 s (guess) | STK-002 | T | TC-202 |
+| SYS-FLT-002 | Inject faults through the simulator's own interfaces, and leave truth untouched | STK-002 | T | TC-202 |
 | SYS-SCN-001 | Start every run from the same position, weather and autopilot parameters | STK-005 | T | TC-000 |
 | SYS-SCN-002 | Run a suite unattended, and go on after a failed run | STK-001 | D | Suite run |
-| SYS-GRD-001 | Grade from simulator truth, not from the autopilot's own estimate | STK-003 | T | TC-201 |
-| SYS-GRD-002 | Record the autopilot's view (mode, failsafe messages, estimator health) beside truth | STK-003 | T | TC-101, TC-201 |
+| SYS-GRD-001 | Grade from simulator truth, not from the autopilot's own estimate | STK-003 | T | TC-202 |
+| SYS-GRD-002 | Record the autopilot's view (mode, failsafe messages, estimator health) beside truth | STK-003 | T | TC-101, TC-201, TC-202 |
 | SYS-GRD-003 | Tell FAIL (the autopilot) from INVALID and ERROR (the rig) | STK-003 | T | Unit tests with known-bad runs |
 | SYS-LOG-001 | Store per run: scenario, seed, autopilot version and commit, parameters, our commit, logs, verdict | STK-004, STK-005 | I | Any run folder |
 | SYS-TRC-001 | Generate a matrix that flags requirements without a test and tests without a requirement | STK-004 | T | Unit test |
 | SYS-CI-001 | Run a smoke suite in GitHub Actions on every push | STK-005 | D | Actions run |
 | SYS-ROS-001 | Publish truth, autopilot state, faults and verdict as ROS 2 topics, and record them to a bag file | STK-007 | D | TC-000 with ROS on |
-| SYS-ROS-002 | Give the same verdict with the ROS 2 node running, stopped or not installed | STK-003 | T | TC-201 with ROS on and off |
+| SYS-ROS-002 | Give the same verdict with the ROS 2 node running, stopped or not installed | STK-003 | T | TC-202 with ROS on and off |
 
 ## Test cases
 
@@ -64,6 +64,7 @@ Verification: T test, D demonstration, I inspection.
 | TC-001 | Four-waypoint mission | Mission read back unchanged; every waypoint reached in order; stays above 30 m |
 | TC-101 | RC link lost in cruise | Failsafe reported within the configured time plus 0.5 s (guess); turns home and arrives; bank limit kept |
 | TC-201 | GPS lost for 30 s in a loiter | Loss reported; stays above 30 m and above stall speed; back in the loiter within 30 s of GPS returning (guess) |
+| TC-202 | GPS position jumps 50 m sideways for 5 s in a loiter, then jumps back. **The first graded fault (D-007)** | From the jump to 30 s after it ends: bank within the configured roll limit plus 10 deg (guess), true distance from the loiter circle under 60 m (guess), above 30 m and above stall speed. INVALID unless the autopilot's raw GPS message shows the jump |
 
 IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 5xx actuators, 6xx power.
 
@@ -71,23 +72,24 @@ IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 
 
 | Phase | Scope | Done when |
 | --- | --- | --- |
-| 1 | ArduPilot SITL, MAVLink adapter, one graded flight | TC-000 and TC-201 graded from one command |
-| 2 | Suite and CI | TC-000, TC-001, TC-101 and TC-201 pass 5 of 5, and a smoke suite runs in GitHub Actions |
+| 1 | ArduPilot SITL, MAVLink adapter, one graded flight | TC-000 and TC-202 graded from one command |
+| 2 | Suite and CI | TC-000, TC-001, TC-101, TC-201 and TC-202 run 5 times each unattended, every FAIL is explained, and a smoke suite runs in GitHub Actions |
 | 3 | ROS 2 node | A run is watched live and replayed from a bag, with SYS-ROS-002 shown |
-| 4 | PX4 adapter | TC-000 and TC-201 run on PX4 without changes to `core/` |
+| 4 | PX4 adapter | TC-000 and TC-202 run on PX4 without changes to `core/` (Q5) |
 
 ## Open questions
 
 - Q1. Which flight model for ArduPilot: its built-in plane, JSBSim, Gazebo or X-Plane? The built-in one is the simplest start and should suit CI.
 - Q2. Which ArduPilot release and ROS 2 distribution to pin? This also sets the Ubuntu version.
-- Q3. What does ArduPilot's own autotest suite already cover? Check before writing TC-101 and TC-201: a gap there may be better filled upstream.
+- Q3. Answered 29 Dec 2026: autotest already covers GPS loss well and RC loss partly ([coverage](autotest-coverage.md)). The first graded fault is therefore a GPS position jump (TC-202, D-007).
 - Q4. MAVLink library: pymavlink directly, or MAVSDK?
+- Q5. Can PX4's simulator make the GPS position jump? If not, phase 4 uses TC-201.
 
 ## Risks
 
 | Risk | What we do |
 | --- | --- |
-| It repeats what autotest already does | Answer Q3 first. The difference should be written limits, traceability and one grader for two autopilots |
+| It repeats what autotest already does | Start with a fault it does not test on fixed wing (D-007). The difference should be written limits, traceability and one grader for two autopilots |
 | It takes time from INAV-FIT | One phase at a time; each ends with something that can be shown |
 | Simulated firmware is not the real board | Say so in every report. INAV-FIT is the project with hardware in the loop |
 | ROS 2 creeps into the core | SYS-LNK-003 and SYS-ROS-002 are tested |
