@@ -1,0 +1,85 @@
+"""Fly a scenario on any autopilot, and grade the recording."""
+
+from __future__ import annotations
+
+from core.autopilot import Autopilot, GpsJump, Mode, Recording, RigError
+from core.geometry import Circle, Plane, Point, fit_circle
+from core.grade import (
+    BEFORE_S,
+    CruiseLimits,
+    Grade,
+    JumpCase,
+    bearing_off_deg,
+    grade_cruise,
+    grade_jump,
+)
+from core.scenario import Scenario
+
+SPARE_S = 1.0  # flown past the last graded moment
+STEP_S = 0.04
+FIT_STEP_S = 0.5
+SEARCH_S = 120.0  # to reach the starting point: several laps
+
+
+def fly(autopilot: Autopilot, scenario: Scenario, start_bearing_deg: float | None) -> Recording:
+    autopilot.takeoff(scenario.takeoff_height_m)
+    match scenario.test:
+        case CruiseLimits(duration_s=duration_s):
+            autopilot.set_mode(Mode.CRUISE)
+            _wait(autopilot, scenario.settle_s + duration_s + SPARE_S)
+        case JumpCase(jump=jump, duration_s=duration_s, limits=limits):
+            autopilot.set_mode(Mode.LOITER)
+            _wait(autopilot, scenario.settle_s)
+            if start_bearing_deg is not None:
+                _wait_for_bearing(autopilot, start_bearing_deg)
+            _jump(autopilot, jump, duration_s)
+            _wait(autopilot, limits.after_s + SPARE_S)
+    return autopilot.finish()
+
+
+def grade(recording: Recording, scenario: Scenario, start_bearing_deg: float | None) -> Grade:
+    if isinstance(scenario.test, CruiseLimits):
+        return grade_cruise(recording, scenario.test)
+    return grade_jump(recording, scenario.test, start_bearing_deg)
+
+
+def _wait(autopilot: Autopilot, seconds: float) -> None:
+    autopilot.wait_until(autopilot.state().t_s + seconds)
+
+
+def _jump(autopilot: Autopilot, jump: GpsJump, duration_s: float) -> None:
+    start = autopilot.state().t_s
+    autopilot.start_fault(jump)
+    autopilot.wait_until(start + duration_s)
+    autopilot.stop_fault(jump)
+
+
+def _wait_for_bearing(autopilot: Autopilot, bearing_deg: float) -> None:
+    """Find the circle being flown, then wait for the aircraft to pass this bearing.
+
+    Uses the autopilot's own position, which is good until the jump. The grader
+    checks the starting point against truth.
+    """
+    first = autopilot.state()
+    plane = Plane(first.lat_deg, first.lon_deg)
+
+    def here() -> Point:
+        state = autopilot.state()
+        return plane.point(state.lat_deg, state.lon_deg)
+
+    points = []
+    while autopilot.state().t_s < first.t_s + BEFORE_S:
+        points.append(here())
+        _wait(autopilot, FIT_STEP_S)
+    circle: Circle | None = fit_circle(points)
+    if circle is None:
+        raise RigError("no circle to start the jump from")
+    end = autopilot.state().t_s + SEARCH_S
+    last = bearing_off_deg(circle.bearing_deg(here()), bearing_deg)
+    while autopilot.state().t_s < end:
+        _wait(autopilot, STEP_S)
+        off = bearing_off_deg(circle.bearing_deg(here()), bearing_deg)
+        if abs(off) < 90 and (off >= 0) != (last >= 0):
+            return
+        last = off
+    raise RigError(f"never passed {bearing_deg:.0f} deg on the circle")

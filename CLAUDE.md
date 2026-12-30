@@ -2,7 +2,7 @@
 
 Fault injection tests for fixed-wing autopilots (ArduPilot SITL first, PX4 later) over MAVLink, with an optional ROS 2 layer. Read `docs/requirements.md` and `docs/decisions.md` first. Sister project: INAV-FIT.
 
-**State:** the ArduPilot adapter flies and records; `core/` grades TC-000 and TC-202 (`core/grade.py`). No scenarios or run command yet. Runs on the owner's Fedora workstation (D-011).
+**State:** the ArduPilot adapter flies and records; `pixi run fly` flies and grades TC-000 and TC-202 (phase 1). Limits live in `scenarios/*.toml` only. Runs on the owner's Fedora workstation (D-011).
 
 **Commands:** `pixi run fetch-sitl` downloads the simulator to `sitl/`; `pixi run check` runs format check, lint, types and offline tests, before every commit; `pixi run test-sitl` flies the simulator (about 35 s), after every adapter change. Always go through `pixi run`; there is no support for the system Python (D-010).
 

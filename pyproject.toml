@@ -15,7 +15,7 @@ ignore = ["ANN401"]  # pymavlink builds its message classes at run time
 
 [tool.mypy]
 strict = true
-packages = ["core", "adapters", "tools", "tests"]
+packages = ["core", "adapters", "runner", "tools", "tests"]
 
 [[tool.mypy.overrides]]
 module = ["pymavlink", "pymavlink.*"]

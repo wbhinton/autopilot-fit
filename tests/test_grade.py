@@ -6,6 +6,7 @@ SYS-GRD-001 and SYS-GRD-003. The runs are made up, one defect at a time.
 import math
 from collections.abc import Callable
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -22,15 +23,33 @@ from core.autopilot import (
 )
 from core.geometry import METRES_PER_DEG
 from core.grade import (
-    TC_202A,
-    TC_202B,
+    CruiseLimits,
     Grade,
+    JumpCase,
     Verdict,
     grade_cruise,
     grade_error,
     grade_jump,
 )
+from core.scenario import load_scenario
 
+SCENARIOS = Path(__file__).resolve().parent.parent / "scenarios"
+
+
+def cruise_limits(name: str) -> CruiseLimits:
+    test = load_scenario(SCENARIOS / name).test
+    assert isinstance(test, CruiseLimits)
+    return test
+
+
+def jump_case(name: str) -> JumpCase:
+    test = load_scenario(SCENARIOS / name).test
+    assert isinstance(test, JumpCase)
+    return test
+
+
+TC_202A, TC_202B = jump_case("tc-202a.toml"), jump_case("tc-202b.toml")
+TC_000 = cruise_limits("tc-000.toml")
 LAT, LON = -35.0, 149.0
 EAST_SCALE = METRES_PER_DEG * math.cos(math.radians(LAT))
 RADIUS, SPEED = 97.0, 22.0
@@ -234,13 +253,21 @@ def cruise() -> Recording:
 def test_rig_check() -> None:
     """TC-000."""
     good = cruise()
-    assert grade_cruise(good).verdict is Verdict.PASS
-    assert broken(grade_cruise(replace(good, link_gap_s=0.6))) == ["longest link gap"]
+    assert grade_cruise(good, TC_000).verdict is Verdict.PASS
+    assert broken(grade_cruise(replace(good, link_gap_s=0.6), TC_000)) == ["longest link gap"]
     lost = replace(good, estimate=tuple(moved(p, 11) for p in good.estimate))
-    assert broken(grade_cruise(lost)) == ["largest estimate error"]
-    assert broken(grade_cruise(replace(good, estimate=()))) == ["largest estimate error"]
+    assert broken(grade_cruise(lost, TC_000)) == ["largest estimate error"]
+    assert broken(grade_cruise(replace(good, estimate=()), TC_000)) == ["largest estimate error"]
     banked = replace(good, truth=tuple(replace(t, roll_deg=11) for t in good.truth))
-    assert broken(grade_cruise(banked)) == ["peak bank"]
+    assert broken(grade_cruise(banked, TC_000)) == ["peak bank"]
     late = replace(good, modes=(Event(0, Mode.TAKEOFF), Event(20, Mode.CRUISE)))
-    assert grade_cruise(late).verdict is Verdict.INVALID
-    assert grade_cruise(replace(good, faults=GOOD.faults)).verdict is Verdict.INVALID
+    assert grade_cruise(late, TC_000).verdict is Verdict.INVALID
+    assert grade_cruise(replace(good, faults=GOOD.faults), TC_000).verdict is Verdict.INVALID
+
+
+def test_starting_point_is_checked_against_truth() -> None:
+    bearing = math.degrees(START * SPEED / RADIUS) % 360
+    assert grade_jump(GOOD, TC_202A, bearing + 10).verdict is Verdict.PASS
+    grade = grade_jump(GOOD, TC_202A, bearing + 20)
+    assert grade.verdict is Verdict.INVALID
+    assert "started at" in grade.reason

@@ -65,6 +65,7 @@ class Link:
         self._armed = False
         self.ready_to_arm = False
         self._height_m = 0.0
+        self._lat_deg = self._lon_deg = 0.0
 
     def open(self, timeout_s: float = 30.0) -> None:
         """Wait for the autopilot, then ask for the messages we live on."""
@@ -79,7 +80,14 @@ class Link:
         self._connection.close()
 
     def state(self) -> State:
-        return State(self.now_s, mode_name(self._mode), self._armed, self._height_m)
+        return State(
+            self.now_s,
+            mode_name(self._mode),
+            self._armed,
+            self._height_m,
+            self._lat_deg,
+            self._lon_deg,
+        )
 
     def receive(self) -> Any:
         """Handle one message, or raise when the link is silent."""
@@ -104,6 +112,7 @@ class Link:
                 self.now_s = message.time_boot_ms / 1000
             case "GLOBAL_POSITION_INT":
                 self._height_m = message.relative_alt / 1000
+                self._lat_deg, self._lon_deg = message.lat / 1e7, message.lon / 1e7
             case "SYS_STATUS":
                 ready = message.onboard_control_sensors_health & mavlink.MAV_SYS_STATUS_PREARM_CHECK
                 self.ready_to_arm = bool(ready)

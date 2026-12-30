@@ -67,31 +67,28 @@ class JumpLimits:
     """TC-202 (D-012, D-013, D-016)."""
 
     distance_m: float
-    bank_margin_deg: float = 10.0  # over the configured roll limit (guess)
-    floor_m: float = 30.0
-    after_s: float = 30.0  # graded this long past the end of the jump
+    bank_margin_deg: float  # over the configured roll limit (guess)
+    floor_m: float
+    after_s: float  # graded this long past the end of the jump
 
 
 @dataclass(frozen=True, slots=True)
 class JumpCase:
-    name: str
+    """TC-202: the jump, how long it lasts, and the limits."""
+
     jump: GpsJump
     duration_s: float
     limits: JumpLimits
-
-
-TC_202A = JumpCase("TC-202a", GpsJump(east_m=50), 5.0, JumpLimits(distance_m=25))
-TC_202B = JumpCase("TC-202b", GpsJump(east_m=50), 15.0, JumpLimits(distance_m=60))
 
 
 @dataclass(frozen=True, slots=True)
 class CruiseLimits:
     """TC-000."""
 
-    duration_s: float = 60.0
-    link_gap_s: float = 0.5  # host clock (guess)
-    bank_deg: float = 10.0
-    estimate_error_m: float = 10.0  # (guess)
+    duration_s: float
+    link_gap_s: float  # host clock (guess)
+    bank_deg: float
+    estimate_error_m: float  # (guess)
 
 
 # What makes a run a test at all.
@@ -103,6 +100,7 @@ EDGE_S = 0.1  # a fix stamped this close to a change can show either position
 GPS_TOLERANCE_M = 10.0  # raw GPS against truth, with or without the jump
 BEFORE_S = 30.0  # of steady loiter before the jump: a little over one lap
 STEADY_M = 5.0  # truth this close to one circle is a steady loiter
+START_TOLERANCE_DEG = 15.0  # around the wanted starting point
 MIN_ARC = 0.9  # of a lap, seen before the jump
 
 
@@ -112,8 +110,15 @@ def grade_error(error: RigError) -> Grade:
     return Grade(verdict, str(error))
 
 
-def grade_jump(recording: Recording, case: JumpCase) -> Grade:
-    """TC-202: a GPS position jump in a loiter."""
+def bearing_off_deg(bearing_deg: float, wanted_deg: float) -> float:
+    """From -180 to 180."""
+    return (bearing_deg - wanted_deg + 180) % 360 - 180
+
+
+def grade_jump(
+    recording: Recording, case: JumpCase, start_bearing_deg: float | None = None
+) -> Grade:
+    """TC-202: a GPS position jump in a loiter, from anywhere or from one point of the circle."""
     if (broken := _unusable(recording)) is not None:
         return broken
     limits = case.limits
@@ -129,6 +134,11 @@ def grade_jump(recording: Recording, case: JumpCase) -> Grade:
         lap = sum(math.dist(a, b) for a, b in pairwise(before)) / (math.tau * circle.radius_m)
         if lap < MIN_ARC:
             raise _InvalidError(f"only {lap:.1f} of a lap before the jump")
+        bearing = circle.bearing_deg(before[-1])
+        if start_bearing_deg is not None and (
+            abs(bearing_off_deg(bearing, start_bearing_deg)) > START_TOLERANCE_DEG
+        ):
+            raise _InvalidError(f"started at {bearing:.0f} deg, not {start_bearing_deg:.0f} deg")
         _need_jump(recording, plane, case.jump, start, end)
     except _InvalidError as error:
         return Grade(Verdict.INVALID, str(error))
@@ -156,7 +166,7 @@ def grade_jump(recording: Recording, case: JumpCase) -> Grade:
     ]
     facts = {
         "circle radius, m": circle.radius_m,
-        "bearing from the centre at the jump, deg": circle.bearing_deg(before[-1]),
+        "bearing from the centre at the jump, deg": bearing,
         "peak bank before the jump, deg": max(
             abs(t.roll_deg) for t in _between(recording.truth, start - BEFORE_S, start)
         ),
@@ -165,9 +175,8 @@ def grade_jump(recording: Recording, case: JumpCase) -> Grade:
     return _judge(recording, checks, facts, start, stop)
 
 
-def grade_cruise(recording: Recording, limits: CruiseLimits | None = None) -> Grade:
+def grade_cruise(recording: Recording, limits: CruiseLimits) -> Grade:
     """TC-000: the rig check. Grades the last ``duration_s`` of the recording."""
-    limits = limits or CruiseLimits()
     if (broken := _unusable(recording)) is not None:
         return broken
     stop = recording.truth[-1].t_s

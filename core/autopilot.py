@@ -41,6 +41,8 @@ class State:
     mode: str  # a ``Mode`` value, or the autopilot's own name
     armed: bool
     height_m: float  # above home
+    lat_deg: float
+    lon_deg: float
 
 
 @dataclass(frozen=True, slots=True)
