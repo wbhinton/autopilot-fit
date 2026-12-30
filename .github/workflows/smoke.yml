@@ -1,0 +1,53 @@
+# Smoke suite on every push that can change a result (SYS-CI-001, D-019).
+# Actions are pinned to commits: a tag can be moved.
+name: smoke
+
+on:
+  push:
+    paths-ignore: ["docs/**", "**.md", "LICENSE"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa # v0.11.4
+        with:
+          pixi-version: v0.70.2
+          locked: true
+          cache: true
+      - run: pixi run check
+      - run: pixi run fetch-sitl
+      - run: pixi run fly --smoke --jobs 3
+      - name: Show the summary
+        if: always()
+        run: cat runs/*/summary.md >> "$GITHUB_STEP_SUMMARY" || echo "no summary"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results
+          path: |
+            runs/
+            !runs/*/*/sim/
+          retention-days: 14
+          if-no-files-found: ignore
+      - name: Keep the simulator logs of a bad run
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: simulator-logs
+          path: runs/*/*/sim/
+          retention-days: 14
+          if-no-files-found: ignore

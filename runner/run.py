@@ -1,6 +1,7 @@
 """Fly and grade scenarios, several at a time (SYS-SCN-002, SYS-LOG-001).
 
 Run: ``pixi run fly`` for every scenario, or ``pixi run fly scenarios/tc-000.toml ...``
+With ``--smoke``: one flight per scenario, as in GitHub Actions.
 
 Each flight has its own process, port and folder, and a failed one does not stop
 the others. Everything goes to ``runs/<time>/``: ``summary.md``, and per flight
@@ -48,11 +49,13 @@ class Job:
         return f"{self.scenario.id}-{self.start_bearing_deg:03.0f}"
 
 
-def plan(paths: Sequence[Path]) -> list[Job]:
+def plan(paths: Sequence[Path], smoke: bool = False) -> list[Job]:
+    """All flights of these scenarios, or for a smoke run only the first of each."""
     jobs = []
     for path in paths:
         scenario = load_scenario(path)
-        jobs += [Job(scenario, path, b) for b in scenario.start_bearings_deg or (None,)]
+        starts = scenario.start_bearings_deg or (None,)
+        jobs += [Job(scenario, path, b) for b in (starts[:1] if smoke else starts)]
     names = [job.name for job in jobs]
     if len(set(names)) != len(names):
         raise ScenarioError(f"two flights have the same name: {sorted(names)}")
@@ -148,9 +151,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("scenarios", nargs="*", type=Path, help="default: all of scenarios/")
     parser.add_argument("--jobs", type=int, default=min(8, max(1, (os.cpu_count() or 2) // 2)))
     parser.add_argument("--speedup", type=int, default=6, help="simulator speed")
+    parser.add_argument("--smoke", action="store_true", help="one flight per scenario")
     args = parser.parse_args(argv)
     try:
-        jobs = plan(args.scenarios or sorted((ROOT / "scenarios").glob("*.toml")))
+        jobs = plan(args.scenarios or sorted((ROOT / "scenarios").glob("*.toml")), args.smoke)
     except ScenarioError as error:
         parser.error(str(error))
     folder = ROOT / "runs" / datetime.now().strftime("%Y%m%d-%H%M%S")

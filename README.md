@@ -1,8 +1,10 @@
 # autopilot-fit
 
+[![smoke](https://github.com/wbhinton/autopilot-fit/actions/workflows/smoke.yml/badge.svg)](https://github.com/wbhinton/autopilot-fit/actions/workflows/smoke.yml)
+
 Automated fault injection tests for fixed-wing autopilots over MAVLink. It flies ArduPilot (PX4 later) in simulation, injects a fault such as GPS loss, and grades the failsafe response against written limits. A ROS 2 node will make the runs visible and recordable.
 
-**Status (30 Dec 2026):** the environment and the pinned simulator are set up. There are draft requirements and decisions; trial flights have calibrated the first fault test (TC-202), the ArduPilot adapter flies and records, the grader judges, and one command runs TC-000 and TC-202. Next is phase 2: more tests, repeats and CI.
+**Status (30 Dec 2026):** the environment and the pinned simulator are set up. There are draft requirements and decisions; trial flights have calibrated the first fault test (TC-202), the ArduPilot adapter flies and records, the grader judges, and one command runs TC-000 and TC-202. A smoke set runs in GitHub Actions. Next in phase 2: more tests and repeats.
 
 It is the sister project of [INAV-FIT](https://github.com/wbhinton/INAV-FIT), which does this for INAV with a real flight controller in the loop. This one needs no hardware.
 
@@ -25,6 +27,8 @@ pixi run fly          # flies and grades every scenario, about 45 s
 ```
 
 `pixi run fly` flies TC-000, and TC-202 with a 5 s and a 15 s jump from four points of the circle each: nine flights, up to eight at a time. Results go to `runs/<time>/`, starting with `summary.md`. Name scenario files to fly only those: `pixi run fly scenarios/tc-000.toml`. The exit code is 0 when all pass, 1 for a FAIL, and 2 for an INVALID or ERROR.
+
+GitHub Actions runs the checks and a smoke set (`pixi run fly --smoke`, one flight per scenario) on every push that changes more than documents. The results are attached to each run for 14 days.
 
 ## Layout
 

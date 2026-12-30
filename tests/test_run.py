@@ -101,6 +101,11 @@ def test_the_scenarios_of_phase_1() -> None:
     assert names[0] == "TC-000"
 
 
+def test_smoke_flies_each_scenario_once() -> None:
+    names = [j.name for j in plan(sorted(SCENARIOS.glob("*.toml")), smoke=True)]
+    assert names == ["TC-000", "TC-202a-000", "TC-202b-000"]
+
+
 @pytest.mark.parametrize(
     ("old", "new", "message"),
     [

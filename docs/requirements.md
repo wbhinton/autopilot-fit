@@ -54,7 +54,7 @@ Verification: T test, D demonstration, I inspection.
 | SYS-LOG-001 | Store per run: scenario, seed, autopilot version and commit, parameters, our commit, logs, verdict | STK-004, STK-005 | I | Any run folder |
 | SYS-TRC-001 | Generate a matrix that flags requirements without a test and tests without a requirement | STK-004 | T | Unit test |
 | SYS-CFG-001 | Fly only the pinned simulator and aircraft parameters: refuse a download whose SHA-256 differs | STK-005 | T | Unit test |
-| SYS-CI-001 | Run a smoke suite in GitHub Actions on every push | STK-005 | D | Actions run |
+| SYS-CI-001 | Run a smoke suite in GitHub Actions on every push that changes more than documents (D-019) | STK-005 | D | Actions run |
 | SYS-ROS-001 | Publish truth, autopilot state, faults and verdict as ROS 2 topics, and record them to a bag file | STK-007 | D | TC-000 with ROS on |
 | SYS-ROS-002 | Give the same verdict with the ROS 2 node running, stopped or not installed | STK-003 | T | TC-202 with ROS on and off |
 
