@@ -86,9 +86,9 @@ IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 
 - Q2. Answered 30 Dec 2026: ArduPlane 4.7.3 (D-008) and ROS 2 Lyrical (D-027).
 - Q3. Answered 29 Dec 2026: autotest already covers GPS loss well and RC loss partly ([coverage](autotest-coverage.md)). The first graded fault is therefore a GPS position jump (TC-202, D-007).
 - Q4. Answered 30 Dec 2026: pymavlink (D-009).
-- Q5. Can PX4's simulator make the GPS position jump? If not, phase 4 uses TC-201.
+- Q5. Answered 30 Dec 2026: yes, through the offset of PX4's second simulated receiver (D-028).
 - Q6. Answered 30 Dec 2026: 45 deg (D-013).
-- Q7. Can PX4 put truth and its own view on one simulation clock, as ArduPilot's onboard log does (SYS-LNK-004)?
+- Q7. Answered 30 Dec 2026: yes, in the onboard log (SYS-LNK-004, D-028).
 
 ## Risks
 
