@@ -1,6 +1,6 @@
 # autopilot-fit: requirements (draft)
 
-Draft as of 29 Dec 2026. Numbers marked (guess) are placeholders until nominal flights replace them.
+Draft as of 30 Dec 2026. Numbers marked (guess) are placeholders until nominal flights replace them.
 
 ## Purpose and scope
 
@@ -52,6 +52,7 @@ Verification: T test, D demonstration, I inspection.
 | SYS-GRD-003 | Tell FAIL (the autopilot) from INVALID and ERROR (the rig) | STK-003 | T | Unit tests with known-bad runs |
 | SYS-LOG-001 | Store per run: scenario, seed, autopilot version and commit, parameters, our commit, logs, verdict | STK-004, STK-005 | I | Any run folder |
 | SYS-TRC-001 | Generate a matrix that flags requirements without a test and tests without a requirement | STK-004 | T | Unit test |
+| SYS-CFG-001 | Fly only the pinned simulator and aircraft parameters: refuse a download whose SHA-256 differs | STK-005 | T | Unit test |
 | SYS-CI-001 | Run a smoke suite in GitHub Actions on every push | STK-005 | D | Actions run |
 | SYS-ROS-001 | Publish truth, autopilot state, faults and verdict as ROS 2 topics, and record them to a bag file | STK-007 | D | TC-000 with ROS on |
 | SYS-ROS-002 | Give the same verdict with the ROS 2 node running, stopped or not installed | STK-003 | T | TC-202 with ROS on and off |
@@ -79,11 +80,12 @@ IDs follow INAV-FIT: TC-0xx rig checks, 1xx RC, 2xx GPS, 3xx airspeed, 4xx IMU, 
 
 ## Open questions
 
-- Q1. Which flight model for ArduPilot: its built-in plane, JSBSim, Gazebo or X-Plane? The built-in one is the simplest start and should suit CI.
-- Q2. Which ArduPilot release and ROS 2 distribution to pin? This also sets the Ubuntu version.
+- Q1. Answered 30 Dec 2026: ArduPilot's built-in `plane` model (D-008).
+- Q2. ArduPilot: answered 30 Dec 2026, ArduPlane 4.7.3 (D-008). Still open: which ROS 2 distribution, for phase 3.
 - Q3. Answered 29 Dec 2026: autotest already covers GPS loss well and RC loss partly ([coverage](autotest-coverage.md)). The first graded fault is therefore a GPS position jump (TC-202, D-007).
-- Q4. MAVLink library: pymavlink directly, or MAVSDK?
+- Q4. Answered 30 Dec 2026: pymavlink (D-009).
 - Q5. Can PX4's simulator make the GPS position jump? If not, phase 4 uses TC-201.
+- Q6. Which roll limit do we fly with? The stock `plane.parm` sets 65 deg, so TC-202's limit plus 10 deg would allow 75 deg of bank.
 
 ## Risks
 
