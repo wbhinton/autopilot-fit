@@ -1,0 +1,23 @@
+# The FPV31 in JSBSim (D-031). The limits are those of ../tc-201a.toml.
+# The aircraft must hold the loiter without GPS, then settle again (D-021).
+id = "TC-201a"
+title = "GPS lost for 30 s in a loiter, calm air"
+requirements = ["SYS-FLT-001", "SYS-FLT-002", "SYS-GRD-001", "SYS-GRD-002"]
+takeoff_height_m = 100
+settle_s = 40
+start_bearings_deg = [0]  # without wind the starting point hardly matters
+
+[gps_loss]
+loiter_radius_m = 80    # flown at 97 m
+before_s = 30           # a little over one lap
+duration_s = 30
+
+[gps_loss.limits]
+noticed_s = 5           # from the loss (guess); the estimator allows itself 4 s
+regained_s = 5          # from the return (guess)
+distance_m = 30         # from the circle, throughout (guess); 13 m flown in calm air
+back_within_m = 10      # of the circle, and staying there (guess)
+back_s = 30             # from the return (guess)
+bank_margin_deg = 10    # over the configured roll limit (guess)
+floor_m = 30
+after_s = 60            # graded this long past the return

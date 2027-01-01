@@ -14,10 +14,19 @@ from typing import NamedTuple
 
 import pytest
 
-from adapters.ardupilot.autopilot import ArduPlane
+from adapters.ardupilot.autopilot import ArduPlane, ArduPlaneJsbsim
 from adapters.ardupilot.faults import METRES_PER_DEG
 from adapters.ardupilot.sitl import HOME_LAT_DEG, Sitl
-from core.autopilot import GpsJump, LinkSilentError, Mode, Position, Recording, RigError, Truth
+from core.autopilot import (
+    GpsJump,
+    LinkSilentError,
+    Mode,
+    Position,
+    Recording,
+    RigError,
+    Truth,
+    Wind,
+)
 from core.grade import Verdict
 from runner.live import HOST
 from runner.run import ROOT, plan, run_job
@@ -154,3 +163,23 @@ def test_watching_does_not_change_the_verdict(tmp_path: Path) -> None:
     for grade in watched:
         assert grade.verdict is off.verdict, grade.reason
         assert [c.name for c in grade.checks] == [c.name for c in off.checks]
+
+
+def test_jsbsim_flies_the_rig_check(tmp_path: Path) -> None:
+    """SYS-FDM-001: the same adapter and grader, with the FPV31 in JSBSim."""
+    (job,) = plan([ROOT / "scenarios" / "jsbsim" / "tc-000.toml"], smoke=True)
+    flight = run_job(job, tmp_path / "run", 255, 6, "", ArduPlaneJsbsim, False, None)
+    assert flight.verdict is Verdict.PASS, flight.reason
+
+
+def test_jsbsim_refuses_wind_and_stops_with_its_physics(tmp_path: Path) -> None:
+    """SYS-FDM-002: nothing is graded in another wind, or without an aircraft."""
+    with ArduPlaneJsbsim(tmp_path / "run", instance=249) as plane:
+        with pytest.raises(RigError, match="no wind"):
+            plane.set_wind(Wind(speed_ms=5, from_deg=270, turbulence_ms=0))
+        physics = plane._sitl.physics
+        assert physics is not None
+        physics.kill()
+        physics.wait()
+        with pytest.raises(RigError, match="stopped"):
+            plane.wait_until(plane.state().t_s + 100)

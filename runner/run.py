@@ -2,6 +2,7 @@
 
 Run: ``pixi run fly`` for every scenario, or ``pixi run fly scenarios/tc-000.toml ...``
 ``--autopilot px4`` flies PX4 instead of ArduPlane, with the scenarios of ``scenarios/px4/``.
+``--autopilot ardupilot-jsbsim`` flies ArduPlane on the FPV31 in JSBSim, ``scenarios/jsbsim/``.
 ``--repeat 5`` flies everything five times.
 With ``--live`` the ROS 2 node can show and record it (``ros2/node.py``).
 With ``--smoke``: one flight per scenario, as in GitHub Actions.
@@ -31,7 +32,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from adapters.ardupilot.autopilot import ArduPlane
+from adapters.ardupilot.autopilot import ArduPlane, ArduPlaneJsbsim
 from adapters.px4.autopilot import Px4
 from core.autopilot import Autopilot, RigError, Watch
 from core.fly import fly, grade
@@ -53,6 +54,7 @@ class Pilot(Protocol):
 # Each autopilot flies its own scenarios: their aircraft differ (D-029).
 AUTOPILOTS: dict[str, tuple[Pilot, Path]] = {
     "ardupilot": (ArduPlane, ROOT / "scenarios"),
+    "ardupilot-jsbsim": (ArduPlaneJsbsim, ROOT / "scenarios" / "jsbsim"),
     "px4": (Px4, ROOT / "scenarios" / "px4"),
 }
 

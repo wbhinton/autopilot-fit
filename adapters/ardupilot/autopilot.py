@@ -16,7 +16,18 @@ from adapters.ardupilot.onboard_log import read_log
 from adapters.ardupilot.sitl import HOME_ALT_M, HOME_LAT_DEG, Sitl
 from adapters.link import mavlink
 from adapters.watch import Watcher, degrees
-from core.autopilot import Fault, Mode, Recording, State, Truth, Watch, Waypoint, Wind
+from core.autopilot import (
+    CALM,
+    Fault,
+    Mode,
+    Recording,
+    RigError,
+    State,
+    Truth,
+    Watch,
+    Waypoint,
+    Wind,
+)
 
 READY_TIMEOUT_S = 90.0  # the estimator needs about 25 s after a start
 TAKEOFF_TIMEOUT_S = 120.0
@@ -33,10 +44,12 @@ def live_truth(message: Any, t_s: float) -> Truth | None:
 class ArduPlane:
     """One flight. Use it in a ``with`` block, so that the simulator always stops."""
 
+    jsbsim = False
+
     def __init__(
         self, run_dir: Path, instance: int = 0, speedup: int = 4, watch: Watch | None = None
     ) -> None:
-        self._sitl = Sitl(run_dir, instance, speedup)
+        self._sitl = Sitl(run_dir, instance, speedup, self.jsbsim)
         try:
             self._mission: tuple[Waypoint, ...] = ()
             self._link = Link(connect(self._sitl.port), self._sitl.running)
@@ -123,3 +136,14 @@ class ArduPlane:
         trace: TracebackType | None,
     ) -> None:
         self.close()
+
+
+class ArduPlaneJsbsim(ArduPlane):
+    """ArduPlane flying the FPV31 in JSBSim (D-031). Calm air only, so far."""
+
+    jsbsim = True
+
+    def set_wind(self, wind: Wind) -> None:
+        # ArduPilot's own wind settings do not reach an outside flight model.
+        if wind != CALM:
+            raise RigError("no wind in JSBSim yet")

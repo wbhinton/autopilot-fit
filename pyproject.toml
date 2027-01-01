@@ -15,7 +15,7 @@ ignore = ["ANN401"]  # pymavlink builds its message classes at run time
 
 [tool.mypy]
 strict = true
-packages = ["core", "adapters", "runner", "tools", "tests"]
+packages = ["core", "adapters", "runner", "tools", "tests", "physics", "aircraft"]
 modules = ["ros2.convert"]  # node.py needs ROS, which is in an environment of its own
 
 [[tool.mypy.overrides]]

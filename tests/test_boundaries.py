@@ -7,7 +7,7 @@ import pytest
 
 CORE = Path(__file__).resolve().parent.parent / "core"
 ROS = {"rclpy", "ros2", "rosbag2_py"}
-FORBIDDEN = {"adapters", "mavsdk", "pymavlink", *ROS}
+FORBIDDEN = {"adapters", "jsbsim", "physics", "mavsdk", "pymavlink", *ROS}
 
 
 def test_core_imports_no_autopilot_or_ros_code() -> None:

@@ -1,0 +1,27 @@
+# The FPV31 in JSBSim (D-031), loaded last. First settings, from the model's own numbers.
+# Elevons: SERVO1 left and SERVO2 right, not reversed, so that both move up for nose up.
+SERVO1_FUNCTION 77
+SERVO2_FUNCTION 78
+KFF_RDDRMIX 0
+# It stalls near 10 m/s and reaches 27 m/s.
+AIRSPEED_MIN 12
+AIRSPEED_CRUISE 16
+AIRSPEED_MAX 24
+SCALING_SPEED 16
+# Full roll or pitch gives about 170 and 90 deg/s at 16 m/s: feed-forward is 45 over that.
+RLL_RATE_FF 0.265
+RLL_RATE_P 0.08
+RLL_RATE_I 0.1
+RLL_RATE_D 0
+PTCH_RATE_FF 0.5
+PTCH_RATE_P 0.15
+PTCH_RATE_I 0.15
+PTCH_RATE_D 0
+RLL2SRV_TCONST 0.4
+PTCH2SRV_TCONST 0.4
+# With the square leading edge it sinks fast without power.
+TECS_CLMB_MAX 4
+TECS_SINK_MIN 5
+TECS_SINK_MAX 8
+PTCH_LIM_MAX_DEG 20
+TKOFF_LVL_PITCH 12

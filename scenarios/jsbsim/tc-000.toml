@@ -1,0 +1,13 @@
+# The FPV31 in JSBSim (D-031). The limits are those of ../tc-000.toml.
+# Rig check: is the rig itself fit to judge anything?
+id = "TC-000"
+title = "60 s of level cruise"
+requirements = ["SYS-LNK-002", "SYS-SCN-001", "SYS-FDM-001"]
+takeoff_height_m = 100
+settle_s = 10
+
+[cruise]
+duration_s = 60
+link_gap_s = 0.5        # host clock (guess)
+bank_deg = 10
+estimate_error_m = 10   # (guess)

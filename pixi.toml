@@ -8,6 +8,7 @@ python = "3.13.*"
 pytest = "*"
 ruff = "*"
 mypy = "*"
+jsbsim = "==1.3.3"  # the optional flight model (D-031)
 
 [pypi-dependencies]
 pymavlink = "==2.4.50"
